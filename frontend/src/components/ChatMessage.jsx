@@ -1,0 +1,179 @@
+import { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+function CodeBlock({ children, className }) {
+    const [copied, setCopied] = useState(false);
+
+    const isBlock = className?.startsWith("language-");
+
+    const handleCopy = async () => {
+        const codeText = String(children).replace(/\n$/, "");
+
+        try {
+            await navigator.clipboard.writeText(codeText);
+            setCopied(true);
+
+            setTimeout(() => {
+                setCopied(false);
+            }, 2000);
+        } catch (error) {
+            console.error("Failed to copy code:", error);
+        }
+    };
+
+    if (!isBlock) {
+        return (
+            <code className="rounded bg-slate-700 px-1.5 py-0.5 text-sm text-violet-300">
+                {children}
+            </code>
+        );
+    }
+
+    const language = className.replace("language-", "");
+
+    return (
+        <div className="my-3 overflow-hidden rounded-xl border border-slate-700 bg-slate-950">
+            <div className="flex items-center justify-between border-b border-slate-700 px-4 py-2">
+                <span className="text-xs text-slate-400">
+                    {language || "Code"}
+                </span>
+
+                <button
+                    onClick={handleCopy}
+                    className="text-xs font-medium text-violet-400 transition hover:text-violet-300"
+                >
+                    {copied ? "Copied!" : "Copy code"}
+                </button>
+            </div>
+
+            <code className="block overflow-x-auto p-4 text-sm text-green-300">
+                {children}
+            </code>
+        </div>
+    );
+}
+
+function ChatMessage({ message }) {
+    const isUser = message.role === "user";
+
+    return (
+        <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+            <div
+                className={`max-w-3xl rounded-2xl px-5 py-4 ${
+                    isUser
+                        ? "bg-violet-600 text-white shadow-lg shadow-violet-950/20"
+                        : "border border-slate-800 bg-slate-900 text-slate-200 shadow-md"
+                }`}
+            >
+                {isUser ? (
+                    <p className="whitespace-pre-wrap leading-7">
+                        {message.content}
+                    </p>
+                ) : (
+                    <div className="space-y-3 break-words">
+                        <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            components={{
+                                h1: ({ children }) => (
+                                    <h1 className="text-2xl font-bold text-white">
+                                        {children}
+                                    </h1>
+                                ),
+
+                                h2: ({ children }) => (
+                                    <h2 className="text-xl font-bold text-white">
+                                        {children}
+                                    </h2>
+                                ),
+
+                                h3: ({ children }) => (
+                                    <h3 className="text-lg font-semibold text-violet-300">
+                                        {children}
+                                    </h3>
+                                ),
+
+                                p: ({ children }) => (
+                                    <p className="leading-7 text-slate-200">
+                                        {children}
+                                    </p>
+                                ),
+
+                                ul: ({ children }) => (
+                                    <ul className="list-disc space-y-1 pl-6 text-slate-200">
+                                        {children}
+                                    </ul>
+                                ),
+
+                                ol: ({ children }) => (
+                                    <ol className="list-decimal space-y-1 pl-6 text-slate-200">
+                                        {children}
+                                    </ol>
+                                ),
+
+                                li: ({ children }) => <li>{children}</li>,
+
+                                strong: ({ children }) => (
+                                    <strong className="font-bold text-white">
+                                        {children}
+                                    </strong>
+                                ),
+
+                                code: CodeBlock,
+
+                                pre: ({ children }) => (
+                                    <>{children}</>
+                                ),
+
+                                blockquote: ({ children }) => (
+                                    <blockquote className="border-l-4 border-violet-500 pl-4 italic text-slate-400">
+                                        {children}
+                                    </blockquote>
+                                ),
+
+                                a: ({ children, href }) => (
+                                    <a
+                                        href={href}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="text-violet-400 underline hover:text-violet-300"
+                                    >
+                                        {children}
+                                    </a>
+                                ),
+
+                                table: ({ children }) => (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full border-collapse text-left text-sm">
+                                            {children}
+                                        </table>
+                                    </div>
+                                ),
+
+                                th: ({ children }) => (
+                                    <th className="border border-slate-700 bg-slate-800 px-3 py-2 text-white">
+                                        {children}
+                                    </th>
+                                ),
+
+                                td: ({ children }) => (
+                                    <td className="border border-slate-700 px-3 py-2 text-slate-300">
+                                        {children}
+                                    </td>
+                                ),
+
+                                hr: () => (
+                                    <hr className="border-slate-700" />
+                                ),
+                            }}
+                        >
+                            {message.content || ""}
+                        </ReactMarkdown>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+export default ChatMessage;

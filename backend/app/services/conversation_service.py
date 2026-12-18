@@ -55,6 +55,28 @@ class ConversationService:
             user_id=user_id
         )
 
+        # Update conversation activity timestamp
+    def update_conversation_activity(
+        self,
+        db: Session,
+        conversation: Conversation
+    ):
+        try:
+            conversation_repository.update(
+                db,
+                conversation,
+                updated_at=datetime.now(timezone.utc)
+            )
+
+            db.commit()
+            db.refresh(conversation)
+
+            return conversation
+
+        except Exception:
+            db.rollback()
+            raise
+
     def update_conversation_title(
         self,
         db: Session,

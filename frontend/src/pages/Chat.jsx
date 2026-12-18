@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../services/api";
 import Navbar from "../components/Navbar";
+import ChatMessage from "../components/ChatMessage";
 
 function Chat() {
     const [conversations, setConversations] = useState([]);
@@ -12,6 +13,8 @@ function Chat() {
     const [activeMenu, setActiveMenu] = useState(null);
     const [editingConversationId, setEditingConversationId] = useState(null);
     const [editingTitle, setEditingTitle] = useState("");
+    const sidebarRef = useRef(null);
+    const messagesEndRef = useRef(null);
 
     const token = localStorage.getItem("token");
 
@@ -67,16 +70,37 @@ function Chat() {
         loadInitialChat();
     }, []);
 
-    // const generateConversationTitle = (message) => {
-    //     const words = message
-    //         .replace(/\s+/g, " ")
-    //         .trim()
-    //         .split(" ");
+    useEffect(() => {
+        const handleOutsideClick = (event) => {
+            if (
+                sidebarRef.current &&
+                !sidebarRef.current.contains(event.target)
+            ) {
+                setActiveMenu(null);
+            }
+        };
 
-    //     const title = words.slice(0, 5).join(" ");
+        const handleEscape = (event) => {
+            if (event.key === "Escape") {
+                setActiveMenu(null);
+            }
+        };
 
-    //     return words.length > 5 ? `${title}...` : title;
-    // };
+        document.addEventListener("mousedown", handleOutsideClick);
+        document.addEventListener("keydown", handleEscape);
+
+        return () => {
+            document.removeEventListener("mousedown", handleOutsideClick);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, []);
+    // Automatically scroll to the latest message
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "end",
+        });
+    }, [messages, selectedConversation]);
 
     // Create new conversation
     const createConversation = async () => {
@@ -210,32 +234,6 @@ function Chat() {
         setInput("");
         setError("");
 
-        // const isFirstMessage = messages.length === 0;
-
-        // if (isFirstMessage) {
-        //     const newTitle = generateConversationTitle(userText);
-
-        //     try {
-        //         const titleResponse = await api.patch(
-        //             `/conversations/${selectedConversation.id}`,
-        //             { title: newTitle },
-        //             { headers: authHeaders }
-        //         );
-
-        //         setSelectedConversation(titleResponse.data);
-
-        //         setConversations((previous) =>
-        //             previous.map((conversation) =>
-        //                 conversation.id === selectedConversation.id
-        //                     ? titleResponse.data
-        //                     : conversation
-        //             )
-        //         );
-        //     } catch (err) {
-        //         console.error("Failed to update conversation title:", err);
-        //     }
-        // }
-
         setMessages((previous) => [
             ...previous,
             { role: "user", content: userText },
@@ -299,10 +297,10 @@ function Chat() {
                             return updated;
                         });
                     }
+
                     if (data.title) {
                         const conversationId = selectedConversation.id;
 
-                        // Update the conversation title in the sidebar
                         setConversations((previous) =>
                             previous.map((conversation) =>
                                 conversation.id === conversationId
@@ -311,7 +309,6 @@ function Chat() {
                             )
                         );
 
-                        // Update the selected conversation title
                         setSelectedConversation((previous) =>
                             previous?.id === conversationId
                                 ? { ...previous, title: data.title }
@@ -339,176 +336,170 @@ function Chat() {
         <>
             <Navbar />
 
-            <div className="flex h-screen">
-            {/* Sidebar */}
-            <aside className="w-72 bg-slate-900 p-5 text-white flex flex-col">
+            <div className="flex h-[calc(100vh-64px)] overflow-hidden bg-slate-950">
 
-                <button
-                    onClick={createConversation}
-                    className="mb-6 w-full rounded-xl bg-blue-600 px-4 py-3 font-medium text-white transition hover:bg-blue-700"
+                {/* Sidebar */}
+                <aside
+                    ref={sidebarRef}
+                    className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-950 p-5 text-white"
                 >
-                    + New Chat
-                </button>
+                    <button
+                        onClick={createConversation}
+                        className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 font-semibold text-white shadow-md shadow-violet-950/30 transition duration-200 hover:bg-violet-700 hover:shadow-lg active:scale-[0.98]"
+                    >
+                        + New Chat
+                    </button>
 
-                <h2 className="mb-3 text-sm font-semibold text-slate-400">
-                    CONVERSATIONS
-                </h2>
-
-                <div className="space-y-2">
-                    {conversations.map((conversation) => (
-                        <div
-                            key={conversation.id}
-                            className="relative flex items-center gap-2 rounded-lg px-2 py-2 transition hover:bg-slate-700"
-                        >
-                            {editingConversationId === conversation.id ? (
-                                <div className="flex flex-1 gap-2">
-                                    <input
-                                        type="text"
-                                        value={editingTitle}
-                                        onChange={(e) => setEditingTitle(e.target.value)}
-                                        onKeyDown={(e) => {
-                                            if (e.key === "Enter") {
-                                                saveConversationTitle(conversation.id);
-                                            }
-                                            if (e.key === "Escape") {
-                                                setEditingConversationId(null);
-                                            }
-                                        }}
-                                        autoFocus
-                                        className="min-w-0 flex-1 rounded border border-slate-500 bg-slate-800 px-2 py-1 text-sm text-white outline-none"
-                                    />
-
-                                    <button
-                                        onClick={() => saveConversationTitle(conversation.id)}
-                                        className="text-sm text-green-400 hover:text-green-300"
-                                    >
-                                        Save
-                                    </button>
-                                </div>
-                            ) : (
-                                <>
-                                    <button
-                                        onClick={() => selectConversation(conversation)}
-                                        className={`min-w-0 flex-1 truncate text-left text-sm ${
-                                            selectedConversation?.id === conversation.id
-                                                ? "text-white"
-                                                : "text-slate-300"
-                                        }`}
-                                    >
-                                        {conversation.title}
-                                    </button>
-
-                                    <button
-                                        onClick={() =>
-                                            setActiveMenu(
-                                                activeMenu === conversation.id
-                                                    ? null
-                                                    : conversation.id
-                                            )
-                                        }
-                                        className="rounded px-2 text-slate-300 hover:bg-slate-600"
-                                        aria-label={`Options for ${conversation.title}`}
-                                    >
-                                        ⋮
-                                    </button>
-                                </>
-                            )}
-
-                            {activeMenu === conversation.id && (
-                                <div className="absolute right-2 top-10 z-20 w-36 rounded-lg border border-slate-600 bg-slate-800 p-1 shadow-xl">
-                                    <button
-                                        onClick={() => startRename(conversation)}
-                                        className="w-full rounded px-3 py-2 text-left text-sm text-white hover:bg-slate-700"
-                                    >
-                                        Rename
-                                    </button>
-
-                                    <button
-                                        onClick={() => deleteConversation(conversation.id)}
-                                        className="w-full rounded px-3 py-2 text-left text-sm text-red-400 hover:bg-slate-700"
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            )}
-                        </div>
-                    ))}
-                </div>
-
-            </aside>
-
-            {/* Main Chat */}
-            <main className="flex flex-1 flex-col">
-
-                <header className="border-b bg-white p-4">
-                    <h2 className="text-xl font-semibold text-slate-800">
-                        {selectedConversation?.title || "Start a conversation"}
+                    <h2 className="mb-3 text-sm font-semibold text-slate-400">
+                        CONVERSATIONS
                     </h2>
-                </header>
 
-                {error && (
-                    <p className="bg-red-100 p-3 text-center text-red-700">
-                        {error}
-                    </p>
-                )}
-
-                <section className="flex-1 space-y-4 overflow-y-auto p-6">
-
-                    {!selectedConversation && (
-                        <div className="flex h-full items-center justify-center text-slate-500">
-                            Create a new chat to get started.
-                        </div>
-                    )}
-
-                    {messages.map((message, index) => (
-                        <div
-                            key={index}
-                            className={`flex ${
-                                message.role === "user"
-                                    ? "justify-end"
-                                    : "justify-start"
-                            }`}
-                        >
+                    <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+                        {conversations.map((conversation) => (
                             <div
-                                className={`max-w-2xl whitespace-pre-wrap rounded-xl px-4 py-3 ${
-                                    message.role === "user"
-                                        ? "bg-blue-600 text-white"
-                                        : "bg-white text-slate-800 shadow"
+                                key={conversation.id}
+                                className={`relative flex items-center gap-2 rounded-xl px-3 py-3 transition duration-200 ${
+                                    selectedConversation?.id === conversation.id
+                                        ? "border border-violet-500/30 bg-violet-600/20 text-white shadow-sm"
+                                        : "text-slate-300 hover:bg-slate-800 hover:text-white"
                                 }`}
                             >
-                                {message.content}
+                                {editingConversationId === conversation.id ? (
+                                    <div className="flex flex-1 gap-2">
+                                        <input
+                                            type="text"
+                                            value={editingTitle}
+                                            onChange={(e) => setEditingTitle(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                    saveConversationTitle(conversation.id);
+                                                }
+                                                if (e.key === "Escape") {
+                                                    setEditingConversationId(null);
+                                                }
+                                            }}
+                                            autoFocus
+                                            className="min-w-0 flex-1 rounded-lg border border-violet-500 bg-slate-950 px-2 py-1 text-sm text-white outline-none"
+                                        />
+
+                                        <button
+                                            onClick={() => saveConversationTitle(conversation.id)}
+                                            className="text-sm text-violet-400 transition hover:text-violet-300"
+                                        >
+                                            Save
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <button
+                                            onClick={() => selectConversation(conversation)}
+                                            className="min-w-0 flex-1 truncate text-left text-sm"
+                                        >
+                                            {conversation.title}
+                                        </button>
+
+                                        <button
+                                            onClick={() =>
+                                                setActiveMenu(
+                                                    activeMenu === conversation.id
+                                                        ? null
+                                                        : conversation.id
+                                                )
+                                            }
+                                            className="rounded px-2 text-slate-300 transition hover:bg-slate-700 hover:text-white"
+                                            aria-label={`Options for ${conversation.title}`}
+                                        >
+                                            ⋮
+                                        </button>
+                                    </>
+                                )}
+
+                                {activeMenu === conversation.id && (
+                                    <div className="absolute right-2 top-10 z-30 w-40 rounded-xl border border-slate-700 bg-slate-900 p-1.5 shadow-2xl">
+                                        <button
+                                            onClick={() => startRename(conversation)}
+                                            className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-200 transition hover:bg-slate-700 hover:text-white"
+                                        >
+                                            Rename
+                                        </button>
+
+                                        <button
+                                            onClick={() => deleteConversation(conversation.id)}
+                                            className="w-full rounded-lg px-3 py-2 text-left text-sm text-red-400 transition hover:bg-red-500/10 hover:text-red-300"
+                                        >
+                                            Delete
+                                        </button>
+                                    </div>
+                                )}
                             </div>
+                        ))}
+                    </div>
+                </aside>
+
+                {/* Main Chat */}
+                <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-950">
+
+                    <header className="border-b border-slate-800 bg-slate-900 px-8 py-5 shadow-sm">
+                        <h2 className="text-lg font-semibold text-white">
+                            {selectedConversation?.title || "Start a conversation"}
+                        </h2>
+
+                        <p className="mt-1 text-sm text-slate-400">
+                            Powered by IntelliChat AI
+                        </p>
+                    </header>
+
+                    {error && (
+                        <p className="border-b border-red-500/20 bg-red-950/50 p-3 text-center text-red-400">
+                            {error}
+                        </p>
+                    )}
+
+                    <section className="flex-1 overflow-y-auto bg-slate-950 px-6 py-8">
+                        <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+
+                            {!selectedConversation && (
+                                <div className="flex h-full items-center justify-center text-slate-400">
+                                    Create a new chat to get started.
+                                </div>
+                            )}
+
+                            {messages.map((message, index) => (
+                                <ChatMessage
+                                    key={index}
+                                    message={message}
+                                />
+                            ))}
+                            <div ref={messagesEndRef} />
                         </div>
-                    ))}
+                    </section>
 
-                </section>
-
-                {/* Message Input */}
-                <form
-                    onSubmit={sendMessage}
-                    className="flex gap-3 border-t bg-white p-4"
-                >
-                    <input
-                        type="text"
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        placeholder="Ask IntelliChat anything..."
-                        disabled={!selectedConversation || loading}
-                        className="flex-1 rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-blue-500"
-                    />
-
-                    <button
-                        type="submit"
-                        disabled={!selectedConversation || loading || !input.trim()}
-                        className="rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                    {/* Message Input */}
+                    <form
+                        onSubmit={sendMessage}
+                        className="sticky bottom-0 flex items-center gap-3 border-t border-slate-800 bg-slate-900 px-6 py-4"
                     >
-                        {loading ? "Thinking..." : "Send"}
-                    </button>
-                </form>
+                        <input
+                            type="text"
+                            value={input}
+                            onChange={(e) => setInput(e.target.value)}
+                            placeholder="Ask IntelliChat anything..."
+                            disabled={!selectedConversation || loading}
+                            className="min-h-12 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                        />
 
-            </main>
-               </div>
-    </>
+                        <button
+                            type="submit"
+                            disabled={!selectedConversation || loading || !input.trim()}
+                            className="rounded-xl bg-violet-600 px-7 py-3 font-semibold text-white shadow-sm transition duration-200 hover:bg-violet-700 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {loading ? "Thinking..." : "Send"}
+                        </button>
+                    </form>
+
+                </main>
+            </div>
+        </>
     );
 }
 

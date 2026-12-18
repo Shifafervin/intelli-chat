@@ -59,6 +59,11 @@ async def chat(
         role="user",
         content=data.content
     )
+    # Update conversation activity
+    conversation_service.update_conversation_activity(
+        db=db,
+        conversation=conversation
+    )
 
     # 3. Retrieve conversation history
     messages = context_service.get_conversation_context(
@@ -167,6 +172,11 @@ async def stream_chat(
         conversation_id=conversation_id,
         role="user",
         content=data.content
+    )
+    # Update conversation activity
+    conversation_service.update_conversation_activity(
+        db=db,
+        conversation=conversation
     )
 
     # 3. Retrieve conversation context

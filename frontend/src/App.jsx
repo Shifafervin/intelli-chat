@@ -4,12 +4,13 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Chat from "./pages/Chat";
+import Home from "./pages/Home";
 
 
 function App() {
     return (
         <Routes>
-            <Route path="/" element={<h1>IntelliChat Home</h1>} />
+           <Route path="/" element={<Home />} />
 
             <Route path="/login" element={<Login />} />
 
