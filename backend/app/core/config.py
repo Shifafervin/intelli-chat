@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     # OPENAI_MODEL: str = "gpt-6.2-sol"
 
     GEMINI_API_KEY: str = ""
+    TAVILY_API_KEY: str = ""
+    TAVILY_MONTHLY_CREDIT_LIMIT: int = 1400
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     SYSTEM_PROMPT: str = "You are IntelliChat, a helpful AI assistant."
     MAX_CONTEXT_TOKENS: int = 8000

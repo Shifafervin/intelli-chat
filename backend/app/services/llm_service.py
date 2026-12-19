@@ -2,6 +2,9 @@ from google import genai
 from app.core.config import settings
 from app.schemas.chat import StructuredAIResponse
 from typing import Callable
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 
 
 client = genai.Client(
@@ -10,6 +13,20 @@ client = genai.Client(
 
 
 class LLMService:
+    def _build_system_prompt(self, system_prompt: str) -> str:
+        current_time = datetime.now(
+            ZoneInfo("Asia/Kolkata")
+        ).strftime("%Y-%m-%d %H:%M:%S")
+
+        return (
+            f"{system_prompt}\n\n"
+            "CURRENT DATE AND TIME:\n"
+            f"{current_time} (Asia/Kolkata)\n\n"
+            "Use this timestamp as the authoritative current date "
+            "and time. If the user asks for the current time, provide "
+            "it in the requested format. Never claim that you do not "
+            "have access to a live clock."
+        )
 
     async def count_tokens(
         self,
@@ -40,10 +57,13 @@ class LLMService:
             contents=gemini_messages
         )
 
-        # Count system prompt separately
+        
+        # Include the current timestamp in the system prompt
+        effective_system_prompt = self._build_system_prompt(system_prompt)
+
         system_result = await client.aio.models.count_tokens(
             model=settings.GEMINI_MODEL,
-            contents=system_prompt
+            contents=effective_system_prompt
         )
 
         total_tokens = (
@@ -80,11 +100,11 @@ class LLMService:
             model=settings.GEMINI_MODEL,
             contents=gemini_messages,
             config={
-                "system_instruction": (
-                    system_prompt
-                    + " Return every answer as structured JSON with "
-                    "two fields: answer and topic."
-                ),
+                    "system_instruction": (
+                        self._build_system_prompt(system_prompt)
+                        + "\nReturn every answer as structured JSON "
+                        "with two fields: answer and topic."
+                    ),
                
                 "response_mime_type": "application/json",
                 "response_schema": StructuredAIResponse,
@@ -165,7 +185,7 @@ class LLMService:
             model=settings.GEMINI_MODEL,
             contents=gemini_messages,
             config={
-                "system_instruction": system_prompt,
+                "system_instruction": self._build_system_prompt(system_prompt),
             }
         )
 

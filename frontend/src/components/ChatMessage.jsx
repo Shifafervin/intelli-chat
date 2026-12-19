@@ -169,6 +169,30 @@ function ChatMessage({ message }) {
                         >
                             {message.content || ""}
                         </ReactMarkdown>
+                                        </div>
+                )}
+
+                {/* Web Search Sources */}
+                {!isUser && message.sources?.length > 0 && (
+                    <div className="mt-4 border-t border-slate-700 pt-3">
+                        <h4 className="mb-2 text-sm font-semibold text-violet-300">
+                            Sources
+                        </h4>
+
+                        <ul className="space-y-2">
+                            {message.sources.map((source, index) => (
+                                <li key={`${source.url}-${index}`}>
+                                    <a
+                                        href={source.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="break-all text-sm text-blue-400 underline hover:text-blue-300"
+                                    >
+                                        {index + 1}. {source.title}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 )}
             </div>

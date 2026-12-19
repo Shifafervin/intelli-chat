@@ -527,6 +527,7 @@ def test_user_cannot_access_another_users_conversation(client):
 
 
 from app.models.token_usage import TokenUsage
+from app.models.search_usage import SearchUsage
 
 
 def test_ai_chat_endpoint(client, db_session, monkeypatch):
@@ -650,7 +651,11 @@ def test_streaming_chat_endpoint(client, db_session, monkeypatch):
         mock_generate_title
     )
 
-    async def mock_stream_response(messages, on_usage=None):
+    async def mock_stream_response(
+        messages,
+        system_prompt=None,
+        on_usage=None
+    ):
 
         yield "Hello "
         yield "from "
@@ -1114,7 +1119,11 @@ def test_streaming_chat_handles_gemini_failure(client, monkeypatch):
 
     conversation_id = conversation.json()["id"]
 
-    async def mock_stream_response(messages, on_usage=None):
+    async def mock_stream_response(
+        messages,
+        system_prompt=None,
+        on_usage=None
+    ):
         raise RuntimeError("Gemini API unavailable")
         yield  # Makes this an async generator.
 
@@ -1165,7 +1174,11 @@ def test_streaming_chat_without_usage_metadata(
     )
 
     # Stream chunks without calling on_usage.
-    async def mock_stream_response(messages, on_usage=None):
+    async def mock_stream_response(
+        messages,
+        system_prompt=None,
+        on_usage=None
+    ):
         yield "Hello "
         yield "IntelliChat!"
 
@@ -1227,3 +1240,243 @@ def test_streaming_chat_without_usage_metadata(
     ).first()
 
     assert usage is None    
+
+def test_streaming_chat_with_tavily_search(
+    client,
+    db_session,
+    monkeypatch
+):
+    # Mock token counting
+    async def mock_count_tokens(messages, system_prompt=None):
+        return 20
+
+    monkeypatch.setattr(
+        "app.api.chat.llm_service.count_tokens",
+        mock_count_tokens
+    )
+
+    # Mock title generation
+    async def mock_generate_title(user_message):
+        return "Tavily Integration Test"
+
+    monkeypatch.setattr(
+        "app.api.chat.llm_service.generate_title",
+        mock_generate_title
+    )
+
+    # Force web search for this test
+    monkeypatch.setattr(
+        "app.api.chat.search_service.should_search",
+        lambda query: True
+    )
+
+    # Allow monthly search credits
+    monkeypatch.setattr(
+        "app.api.chat.search_usage_service.is_monthly_limit_exceeded",
+        lambda db: False
+    )
+
+    # Mock Tavily response
+    async def mock_search_web(query):
+        return {
+            "query": query,
+            "results": [
+                {
+                    "title": "Python Official Downloads",
+                    "url": "https://www.python.org/downloads/",
+                    "content": "Python is a programming language.",
+                    "published_date": "2026-12-01"
+                }
+            ],
+            "usage": {"credits": 1},
+            "request_id": "test-tavily-request",
+            "response_time": 0.01
+        }
+
+    monkeypatch.setattr(
+        "app.api.chat.search_service.search_web",
+        mock_search_web
+    )
+
+    # Mock Gemini streaming response
+    async def mock_stream_response(
+        messages,
+        system_prompt=None,
+        on_usage=None
+    ):
+        yield "Python is a programming language."
+
+        if on_usage:
+            on_usage({
+                "prompt_tokens": 10,
+                "completion_tokens": 15,
+                "total_tokens": 25
+            })
+
+    monkeypatch.setattr(
+        "app.api.chat.llm_service.stream_response",
+        mock_stream_response
+    )
+
+    # Register user
+    client.post("/users/register", json={
+        "email": "tavily@example.com",
+        "username": "tavily_user",
+        "password": "TestPassword123"
+    })
+
+    # Login
+    login = client.post("/users/login", json={
+        "email": "tavily@example.com",
+        "password": "TestPassword123"
+    })
+
+    token = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Create conversation
+    conversation = client.post(
+        "/conversations/",
+        headers=headers,
+        json={"title": "Tavily Test"}
+    )
+
+    conversation_id = conversation.json()["id"]
+
+    # Send streaming chat request
+    response = client.post(
+        f"/conversations/{conversation_id}/chat/stream",
+        headers=headers,
+        json={"content": "What is the latest Python release?"}
+    )
+
+    # Verify response
+    assert response.status_code == 200
+    assert '"sources"' in response.text
+    assert "Python Official Downloads" in response.text
+    assert "Python is a programming language." in response.text
+    assert '"done": true' in response.text
+
+    # Verify Tavily usage was saved
+    usage = db_session.query(SearchUsage).filter(
+        SearchUsage.request_id == "test-tavily-request"
+    ).first()
+
+    assert usage is not None
+    assert usage.credits_used == 1
+    assert usage.provider == "tavily"    
+
+
+def test_streaming_chat_when_tavily_limit_reached(
+    client,
+    db_session,
+    monkeypatch
+):
+    # Mock token counting
+    async def mock_count_tokens(messages, system_prompt=None):
+        return 20
+
+    monkeypatch.setattr(
+        "app.api.chat.llm_service.count_tokens",
+        mock_count_tokens
+    )
+
+    # Mock title generation
+    async def mock_generate_title(user_message):
+        return "Search Limit Test"
+
+    monkeypatch.setattr(
+        "app.api.chat.llm_service.generate_title",
+        mock_generate_title
+    )
+
+    # Force web search
+    monkeypatch.setattr(
+        "app.api.chat.search_service.should_search",
+        lambda query: True
+    )
+
+    # Simulate monthly credit limit reached
+    monkeypatch.setattr(
+        "app.api.chat.search_usage_service.is_monthly_limit_exceeded",
+        lambda db: True
+    )
+
+    # Track whether Tavily is called
+    search_called = False
+
+    async def mock_search_web(query):
+        nonlocal search_called
+        search_called = True
+        return {"results": [], "usage": {"credits": 1}}
+
+    monkeypatch.setattr(
+        "app.api.chat.search_service.search_web",
+        mock_search_web
+    )
+
+    # Capture system prompt passed to Gemini
+    captured_prompt = None
+
+    async def mock_stream_response(
+        messages,
+        system_prompt=None,
+        on_usage=None
+    ):
+        nonlocal captured_prompt
+        captured_prompt = system_prompt
+
+        yield "I can still answer using my existing knowledge."
+
+    monkeypatch.setattr(
+        "app.api.chat.llm_service.stream_response",
+        mock_stream_response
+    )
+
+    # Register user
+    client.post("/users/register", json={
+        "email": "searchlimit@example.com",
+        "username": "searchlimit_user",
+        "password": "TestPassword123"
+    })
+
+    # Login
+    login = client.post("/users/login", json={
+        "email": "searchlimit@example.com",
+        "password": "TestPassword123"
+    })
+
+    token = login.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Create conversation
+    conversation = client.post(
+        "/conversations/",
+        headers=headers,
+        json={"title": "Search Limit Test"}
+    )
+
+    conversation_id = conversation.json()["id"]
+
+    # Send streaming request
+    response = client.post(
+        f"/conversations/{conversation_id}/chat/stream",
+        headers=headers,
+        json={"content": "What is the latest Python release?"}
+    )
+
+    # Verify normal AI response still works
+    assert response.status_code == 200
+    assert "I can still answer using my existing knowledge." in response.text
+    assert '"done": true' in response.text
+
+    # Tavily must not be called
+    assert search_called is False
+
+    # Gemini should receive the fallback instruction
+    assert captured_prompt is not None
+    assert "LIVE WEB SEARCH UNAVAILABLE" in captured_prompt
+
+    # No Tavily usage should be recorded
+    usage = db_session.query(SearchUsage).all()
+    assert len(usage) == 0    

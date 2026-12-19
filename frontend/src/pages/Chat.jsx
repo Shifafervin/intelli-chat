@@ -8,6 +8,7 @@ function Chat() {
     const [selectedConversation, setSelectedConversation] = useState(null);
     const [messages, setMessages] = useState([]);
     const [input, setInput] = useState("");
+    const [sources, setSources] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [activeMenu, setActiveMenu] = useState(null);
@@ -233,11 +234,12 @@ function Chat() {
         const userText = input.trim();
         setInput("");
         setError("");
+        setSources([]);
 
         setMessages((previous) => [
             ...previous,
             { role: "user", content: userText },
-            { role: "assistant", content: "" },
+            { role: "assistant", content: "", sources: [] },
         ]);
 
         setLoading(true);
@@ -255,8 +257,44 @@ function Chat() {
                 }
             );
 
-            if (!response.ok || !response.body) {
-                throw new Error("Chat request failed.");
+            if (!response.ok) {
+                let errorMessage = "Something went wrong. Please try again.";
+
+                switch (response.status) {
+                    case 401:
+                        errorMessage = "Your session has expired. Please log in again.";
+                        break;
+
+                    case 403:
+                        errorMessage = "You don't have permission to perform this action.";
+                        break;
+
+                    case 404:
+                        errorMessage = "Conversation not found.";
+                        break;
+
+                    case 413:
+                        errorMessage = "Your message exceeds the allowed context limit.";
+                        break;
+
+                    case 429:
+                        errorMessage = "Too many requests. Please wait before trying again.";
+                        break;
+
+                    case 500:
+                        errorMessage = "Internal server error. Please try again later.";
+                        break;
+
+                    case 503:
+                        errorMessage = "AI service is temporarily unavailable. Please try again later.";
+                        break;
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            if (!response.body) {
+                throw new Error("The server did not provide a response stream.");
             }
 
             const reader = response.body.getReader();
@@ -282,7 +320,19 @@ function Chat() {
                     if (!line) continue;
 
                     const data = JSON.parse(line.slice(6));
+                    if (data.sources) {
+                        setMessages((previous) => {
+                            const updated = [...previous];
+                            const lastIndex = updated.length - 1;
 
+                            updated[lastIndex] = {
+                                ...updated[lastIndex],
+                                sources: data.sources,
+                            };
+
+                            return updated;
+                        });
+                    }
                     if (data.chunk) {
                         setMessages((previous) => {
                             const updated = [...previous];
@@ -325,8 +375,12 @@ function Chat() {
             await loadConversations();
 
         } catch (err) {
-            console.error(err);
-            setError("Unable to get AI response. Please try again.");
+            console.error("Chat error:", err);
+
+            setError(
+                err.message || "Unable to get AI response. Please try again."
+            );
+
         } finally {
             setLoading(false);
         }
