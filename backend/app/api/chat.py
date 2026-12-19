@@ -4,21 +4,19 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.core.limiter import limiter
 from sqlalchemy.orm import Session
-
 from app.database.connection import get_db
 from app.core.jwt import get_current_user_id
-
 from app.models.token_usage import TokenUsage
-
 from app.schemas.chat import ChatRequest, ChatResponse
-
 from app.services.conversation_service import conversation_service
 from app.services.message_service import message_service
 from app.services.context_service import context_service
 from app.services.llm_service import llm_service
 from fastapi.responses import StreamingResponse
 import json
+from app.repositories.message_repository import message_repository
 from app.core.config import settings
+from app.services.cost_service import cost_service
 
 logger = logging.getLogger(__name__)
 
@@ -52,24 +50,45 @@ async def chat(
             detail="Conversation not found"
         )
 
-    # 2. Save the user's message
+    # Check monthly API spending limit
+    if cost_service.is_monthly_limit_exceeded(
+        db=db,
+        user_id=user_id
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Monthly API spending limit reached."
+        )
+
+    # 2. Validate context before saving the user's message
+    try:
+        messages = await context_service.get_conversation_context(
+            db=db,
+            conversation_id=conversation_id,
+            additional_message={
+                "role": "user",
+                "content": data.content
+            }
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=413,
+            detail=str(exc)
+        )
+
+    # 3. Save the user's message after validation succeeds
     user_message = message_service.create_message(
         db=db,
         conversation_id=conversation_id,
         role="user",
         content=data.content
     )
+
     # Update conversation activity
     conversation_service.update_conversation_activity(
         db=db,
         conversation=conversation
-    )
-
-    # 3. Retrieve conversation history
-    messages = context_service.get_conversation_context(
-        db=db,
-        conversation_id=conversation_id,
-        limit=20
     )
 
     # 4. Send conversation history to Gemini
@@ -103,9 +122,16 @@ async def chat(
         prompt_tokens=result["prompt_tokens"],
         completion_tokens=result["completion_tokens"],
         total_tokens=result["total_tokens"],
-        estimated_cost=Decimal("0"),
+        estimated_cost=cost_service.calculate_estimated_cost(
+            prompt_tokens=result["prompt_tokens"],
+            completion_tokens=result["completion_tokens"]
+        ),
         metadata_json={
-            "cost_status": "not_calculated"
+            "cost_status": (
+                "free_tier_no_charge"
+                if settings.GEMINI_BILLING_TIER.lower() == "free"
+                else "estimated_paid_cost"
+            )
         }
     )
 
@@ -157,36 +183,56 @@ async def stream_chat(
             detail="Conversation not found"
         )
 
-    # Check whether this is the first message
-    existing_messages = context_service.get_conversation_context(
+    # Check monthly API spending limit
+    if cost_service.is_monthly_limit_exceeded(
         db=db,
-        conversation_id=conversation_id,
-        limit=1
+        user_id=user_id
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Monthly API spending limit reached."
+        )
+
+    # 2. Check whether this is the first message
+    existing_messages = message_repository.get_all_by_conversation(
+        db=db,
+        conversation_id=conversation_id
     )
 
     is_first_message = len(existing_messages) == 0
 
-    # 2. Save user message
+    # 3. Validate context before saving the new message
+    try:
+        messages = await context_service.get_conversation_context(
+            db=db,
+            conversation_id=conversation_id,
+            additional_message={
+                "role": "user",
+                "content": data.content
+            }
+        )
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=413,
+            detail=str(exc)
+        )
+
+    # 4. Save user message after validation succeeds
     message_service.create_message(
         db=db,
         conversation_id=conversation_id,
         role="user",
         content=data.content
     )
+
     # Update conversation activity
     conversation_service.update_conversation_activity(
         db=db,
         conversation=conversation
     )
 
-    # 3. Retrieve conversation context
-    messages = context_service.get_conversation_context(
-        db=db,
-        conversation_id=conversation_id,
-        limit=20
-    )
-
-    # 4. Stream AI response
+   # 5. Stream AI response
     async def generate():
 
         full_response = ""
@@ -244,12 +290,18 @@ async def stream_chat(
                     prompt_tokens=usage_data["prompt_tokens"],
                     completion_tokens=usage_data["completion_tokens"],
                     total_tokens=usage_data["total_tokens"],
-                    estimated_cost=Decimal("0"),
+                    estimated_cost=cost_service.calculate_estimated_cost(
+                        prompt_tokens=usage_data["prompt_tokens"],
+                        completion_tokens=usage_data["completion_tokens"]
+                    ),
                     metadata_json={
-                        "cost_status": "free_tier_no_charge"
+                        "cost_status": (
+                            "free_tier_no_charge"
+                            if settings.GEMINI_BILLING_TIER.lower() == "free"
+                            else "estimated_paid_cost"
+                        )
                     }
                 )
-
                 try:
                     db.add(usage)
                     db.commit()

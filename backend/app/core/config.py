@@ -11,8 +11,16 @@ class Settings(BaseSettings):
     # OPENAI_MODEL: str = "gpt-6.2-sol"
 
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     SYSTEM_PROMPT: str = "You are IntelliChat, a helpful AI assistant."
+    MAX_CONTEXT_TOKENS: int = 8000
+    # Gemini API cost configuration
+    GEMINI_BILLING_TIER: str = "free"
+
+    GEMINI_INPUT_PRICE_PER_MILLION: float = 0.30
+    GEMINI_OUTPUT_PRICE_PER_MILLION: float = 2.50
+    # Monthly API spending limit per user (USD)
+    MAX_MONTHLY_SPEND_USD: float = 5.0
     SECRET_KEY: str
 
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120

@@ -112,16 +112,14 @@ def delete_conversation(
     current_user_id: str = Depends(get_current_user_id)
 ):
     user_id = uuid.UUID(current_user_id)
-    print("DELETE CONVERSATION ID:", conversation_id)
-    print("AUTHENTICATED USER ID:", user_id)
+    
 
     conversation = conversation_service.get_conversation(
         db=db,
         conversation_id=conversation_id,
         user_id=user_id
     )
-    print("FOUND CONVERSATION:", conversation)
-
+    
     if conversation is None:
         raise HTTPException(
             status_code=404,

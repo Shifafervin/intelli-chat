@@ -11,6 +11,48 @@ client = genai.Client(
 
 class LLMService:
 
+    async def count_tokens(
+        self,
+        messages: list[dict],
+        system_prompt: str = settings.SYSTEM_PROMPT
+    ) -> int:
+
+        gemini_messages = []
+
+        for message in messages:
+
+            role = message["role"]
+
+            if role == "assistant":
+                role = "model"
+
+            if role not in ["user", "model"]:
+                continue
+
+            gemini_messages.append({
+                "role": role,
+                "parts": [{"text": message["content"]}]
+            })
+
+        # Count conversation message tokens
+        message_result = await client.aio.models.count_tokens(
+            model=settings.GEMINI_MODEL,
+            contents=gemini_messages
+        )
+
+        # Count system prompt separately
+        system_result = await client.aio.models.count_tokens(
+            model=settings.GEMINI_MODEL,
+            contents=system_prompt
+        )
+
+        total_tokens = (
+            (message_result.total_tokens or 0)
+            + (system_result.total_tokens or 0)
+        )
+
+        return total_tokens
+
     async def generate_response(
         self,
         messages: list[dict],
@@ -43,13 +85,18 @@ class LLMService:
                     + " Return every answer as structured JSON with "
                     "two fields: answer and topic."
                 ),
-                "temperature": 0.7,
+               
                 "response_mime_type": "application/json",
                 "response_schema": StructuredAIResponse,
             }
         )
 
         usage = response.usage_metadata
+
+        prompt_tokens = usage.prompt_token_count or 0 if usage else 0
+        completion_tokens = usage.candidates_token_count or 0 if usage else 0
+        total_tokens = usage.total_token_count or 0 if usage else 0
+
         structured_response = StructuredAIResponse.model_validate_json(
             response.text
         )
@@ -57,9 +104,9 @@ class LLMService:
         return {
             "response": structured_response.model_dump_json(),
             "model": settings.GEMINI_MODEL,
-            "prompt_tokens": usage.prompt_token_count,
-            "completion_tokens": usage.candidates_token_count,
-            "total_tokens": usage.total_token_count
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens
         }
 
     async def generate_title(self, user_message: str) -> str:
@@ -81,7 +128,6 @@ class LLMService:
             {user_message}
             """,
             config={
-                "temperature": 0.3,
                 "max_output_tokens": 30,
             }
         )
@@ -120,7 +166,6 @@ class LLMService:
             contents=gemini_messages,
             config={
                 "system_instruction": system_prompt,
-                "temperature": 0.7,
             }
         )
 
