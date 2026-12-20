@@ -1,5 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
+from pydantic import Field
 
 class Settings(BaseSettings):
 
@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     TAVILY_MONTHLY_CREDIT_LIMIT: int = 1400
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     SYSTEM_PROMPT: str = "You are IntelliChat, a helpful AI assistant."
+    # Gemini sampling parameters
+    GEMINI_TEMPERATURE: float = Field(default=0.7, ge=0.0, le=2.0)
+    GEMINI_TOP_P: float = Field(default=0.95, gt=0.0, le=1.0)
+    GEMINI_TOP_K: int = Field(default=40, ge=1)
+    GEMINI_SEED: int | None = None
     MAX_CONTEXT_TOKENS: int = 8000
     # Gemini API cost configuration
     GEMINI_BILLING_TIER: str = "free"
@@ -25,7 +30,7 @@ class Settings(BaseSettings):
     MAX_MONTHLY_SPEND_USD: float = 5.0
     SECRET_KEY: str
 
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     ALGORITHM: str = "HS256"
 
     model_config = SettingsConfigDict(

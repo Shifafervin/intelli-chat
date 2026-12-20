@@ -45,13 +45,11 @@ async def chat(
         conversation_id=conversation_id,
         user_id=user_id
     )
-
     if conversation is None:
         raise HTTPException(
             status_code=404,
             detail="Conversation not found"
         )
-
     # Check monthly API spending limit
     if cost_service.is_monthly_limit_exceeded(
         db=db,
@@ -95,12 +93,12 @@ async def chat(
 
     # 4. Send conversation history to Gemini
     try:
-        result = await llm_service.generate_response(
+       result = await llm_service.generate_response_langchain(
             messages=messages
         )
 
     except Exception:
-        logger.exception("Gemini response generation failed")
+        logger.exception("LangChain response generation failed")
 
         raise HTTPException(
             status_code=502,
@@ -339,16 +337,18 @@ async def stream_chat(
                         return
 
             # Stream Gemini response
-            async for chunk in llm_service.stream_response(
+            langchain_stream = llm_service.stream_response_langchain(
                 messages,
                 system_prompt=system_prompt,
                 on_usage=capture_usage
-            ):
+            )
 
-                full_response += chunk
-
-                yield f"data: {json.dumps({'chunk': chunk})}\n\n"
-
+            try:
+                async for chunk in langchain_stream:
+                    full_response += chunk
+                    yield f"data: {json.dumps({'chunk': chunk})}\n\n"
+            finally:
+                await langchain_stream.aclose()
             # Save complete assistant response
             assistant_message = message_service.create_message(
                 db=db,
@@ -356,7 +356,6 @@ async def stream_chat(
                 role="assistant",
                 content=full_response
             )
-
             # Generate a semantic title for the first message
             if is_first_message:
                 try:

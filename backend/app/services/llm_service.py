@@ -4,13 +4,21 @@ from app.schemas.chat import StructuredAIResponse
 from typing import Callable
 from datetime import datetime
 from zoneinfo import ZoneInfo
-
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.messages import (
+    SystemMessage,
+    HumanMessage,
+    AIMessage
+)
 
 
 client = genai.Client(
     api_key=settings.GEMINI_API_KEY
 )
-
+langchain_model = ChatGoogleGenerativeAI(
+    model=settings.GEMINI_MODEL,
+    google_api_key=settings.GEMINI_API_KEY,
+)
 
 class LLMService:
     def _build_system_prompt(self, system_prompt: str) -> str:
@@ -27,6 +35,34 @@ class LLMService:
             "it in the requested format. Never claim that you do not "
             "have access to a live clock."
         )
+
+    def _build_langchain_messages(
+        self,
+        messages: list[dict],
+        system_prompt: str
+    ):
+        langchain_messages = [
+            SystemMessage(
+                content=self._build_system_prompt(system_prompt)
+            )
+        ]
+
+        for message in messages:
+
+            role = message["role"]
+            content = message["content"]
+
+            if role == "user":
+                langchain_messages.append(
+                    HumanMessage(content=content)
+                )
+
+            elif role == "assistant":
+                langchain_messages.append(
+                    AIMessage(content=content)
+                )
+
+        return langchain_messages
 
     async def count_tokens(
         self,
@@ -57,7 +93,7 @@ class LLMService:
             contents=gemini_messages
         )
 
-        
+
         # Include the current timestamp in the system prompt
         effective_system_prompt = self._build_system_prompt(system_prompt)
 
@@ -100,14 +136,19 @@ class LLMService:
             model=settings.GEMINI_MODEL,
             contents=gemini_messages,
             config={
-                    "system_instruction": (
-                        self._build_system_prompt(system_prompt)
-                        + "\nReturn every answer as structured JSON "
-                        "with two fields: answer and topic."
-                    ),
-               
+                "system_instruction": (
+                    self._build_system_prompt(system_prompt)
+                    + "\nReturn every answer as structured JSON "
+                    "with two fields: answer and topic."
+                ),
                 "response_mime_type": "application/json",
                 "response_schema": StructuredAIResponse,
+
+                # Sampling parameters
+                "temperature": settings.GEMINI_TEMPERATURE,
+                "top_p": settings.GEMINI_TOP_P,
+                "top_k": settings.GEMINI_TOP_K,
+                "seed": settings.GEMINI_SEED,
             }
         )
 
@@ -156,6 +197,45 @@ class LLMService:
 
         return title[:255]
 
+
+    async def generate_response_langchain(
+        self,
+        messages: list[dict],
+        system_prompt: str = settings.SYSTEM_PROMPT
+    ):
+        langchain_messages = self._build_langchain_messages(
+            messages,
+            system_prompt
+            + "\nReturn every answer as structured JSON "
+            "with two fields: answer and topic."
+        )
+
+        structured_model = langchain_model.with_structured_output(
+            StructuredAIResponse,
+            method="json_schema",
+            include_raw=True
+        )
+
+        result = await structured_model.ainvoke(langchain_messages)
+
+        structured_response = result["parsed"]
+
+        if structured_response is None:
+            raise ValueError("LangChain could not parse the structured response.")
+
+        usage = result["raw"].usage_metadata or {}
+
+        prompt_tokens = usage.get("input_tokens", 0)
+        completion_tokens = usage.get("output_tokens", 0)
+        total_tokens = usage.get("total_tokens", 0)
+
+        return {
+            "response": structured_response.model_dump_json(),
+            "model": settings.GEMINI_MODEL,
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": total_tokens
+        }
     # Streaming method
     async def stream_response(
         self,
@@ -186,20 +266,34 @@ class LLMService:
             contents=gemini_messages,
             config={
                 "system_instruction": self._build_system_prompt(system_prompt),
+
+                # Sampling parameters
+                "temperature": settings.GEMINI_TEMPERATURE,
+                "top_p": settings.GEMINI_TOP_P,
+                "top_k": settings.GEMINI_TOP_K,
+                "seed": settings.GEMINI_SEED,
             }
         )
 
         usage_metadata = None
 
-        async for chunk in stream:
+        try:
+            async for chunk in stream:
 
-            if chunk.text:
-                yield chunk.text
+                if chunk.text:
+                    yield chunk.text
 
-            if chunk.usage_metadata:
-                usage_metadata = chunk.usage_metadata
+                if chunk.usage_metadata:
+                    usage_metadata = chunk.usage_metadata
 
-        # Capture token usage after streaming completes
+        finally:
+            # Close the Gemini stream if iteration stops early
+            close_stream = getattr(stream, "aclose", None)
+
+            if close_stream is not None:
+                await close_stream()
+
+        # Capture token usage only after successful stream completion
         if usage_metadata and on_usage:
 
             on_usage({
@@ -209,4 +303,52 @@ class LLMService:
             })
 
 
+    async def stream_response_langchain(
+        self,
+        messages: list[dict],
+        system_prompt: str = settings.SYSTEM_PROMPT,
+        on_usage=None
+    ):
+        langchain_messages = self._build_langchain_messages(
+            messages,
+            system_prompt
+        )
+
+        stream = langchain_model.astream(langchain_messages)
+
+        usage_metadata = None
+
+        try:
+            async for chunk in stream:
+
+                if isinstance(chunk.content, str):
+                    if chunk.content:
+                        yield chunk.content
+
+                elif isinstance(chunk.content, list):
+                    for block in chunk.content:
+                        if isinstance(block, str):
+                            yield block
+
+                        elif isinstance(block, dict) and block.get("type") == "text":
+                            text_content = block.get("text", "")
+
+                            if text_content:
+                                yield text_content
+
+                if chunk.usage_metadata:
+                    usage_metadata = chunk.usage_metadata
+
+        finally:
+            close_stream = getattr(stream, "aclose", None)
+
+            if close_stream is not None:
+                await close_stream()
+
+        if usage_metadata and on_usage:
+            on_usage({
+                "prompt_tokens": usage_metadata.get("input_tokens", 0),
+                "completion_tokens": usage_metadata.get("output_tokens", 0),
+                "total_tokens": usage_metadata.get("total_tokens", 0)
+            })
 llm_service = LLMService()

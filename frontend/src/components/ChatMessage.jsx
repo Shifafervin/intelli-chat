@@ -47,7 +47,7 @@ function CodeBlock({ children, className }) {
                 </button>
             </div>
 
-            <code className="block overflow-x-auto p-4 text-sm text-green-300">
+            <code className="block overflow-x-auto whitespace-pre p-4 text-sm leading-6 text-green-300">
                 {children}
             </code>
         </div>
@@ -58,12 +58,12 @@ function ChatMessage({ message }) {
     const isUser = message.role === "user";
 
     return (
-        <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+        <div className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
             <div
-                className={`max-w-3xl rounded-2xl px-5 py-4 ${
+                className={`min-w-0 px-5 py-4 ${
                     isUser
-                        ? "bg-violet-600 text-white shadow-lg shadow-violet-950/20"
-                        : "border border-slate-800 bg-slate-900 text-slate-200 shadow-md"
+                        ? "max-w-[85%] rounded-2xl bg-violet-600 text-white shadow-lg shadow-violet-950/20"
+                        : "w-full max-w-4xl text-slate-200"
                 }`}
             >
                 {isUser ? (
@@ -71,7 +71,7 @@ function ChatMessage({ message }) {
                         {message.content}
                     </p>
                 ) : (
-                    <div className="space-y-3 break-words">
+                   <div className="space-y-4 break-words text-[15px] leading-7">
                         <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             components={{

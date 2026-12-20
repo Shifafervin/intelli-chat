@@ -59,14 +59,21 @@ def db_session(test_engine):
 
 
 @pytest.fixture
-def client(db_session):
+def client(db_session, request):
 
     def override_get_db():
         yield db_session
 
     app.dependency_overrides[get_db] = override_get_db
 
-    with TestClient(app) as test_client:
+    # Give each test a separate IP address for rate-limit isolation.
+    test_client_ip = f"test-{request.node.nodeid}"
+
+    with TestClient(
+        app,
+        base_url="http://localhost",
+        client=(test_client_ip, 50000)
+    ) as test_client:
         yield test_client
 
     app.dependency_overrides.clear()

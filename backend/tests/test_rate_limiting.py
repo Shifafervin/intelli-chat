@@ -9,9 +9,9 @@ def test_chat_rate_limit():
 
     client = TestClient(
         app,
+        base_url="http://localhost",
         client=("198.51.100.77", 50000)
     )
-
     user_id = str(uuid.uuid4())
 
     token = create_access_token(user_id)

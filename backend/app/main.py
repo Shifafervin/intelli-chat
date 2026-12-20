@@ -10,11 +10,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from app.core.limiter import limiter
+from app.core.security_middleware import SecurityHeadersMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+import logging
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION
 )
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=["localhost", "127.0.0.1"]
+)
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.state.limiter = limiter
 
@@ -60,10 +69,11 @@ def database_health():
             "status": "connected"
         }
 
-    except Exception as error:
+    except Exception:
+        logger.exception("DATABASE HEALTH CHECK FAILED")
 
         return {
             "database": "PostgreSQL",
             "status": "disconnected",
-            "error": str(error)
+            "error": "Database connection failed."
         }

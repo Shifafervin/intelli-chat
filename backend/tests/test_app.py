@@ -29,7 +29,7 @@ def test_user_registration(client):
     assert data["email"] == "pytest@example.com"
     assert data["username"] == "pytest_user"
     assert "hashed_password" not in data
-    assert "password" not in data    
+    assert "password" not in data
 
 
 def test_user_login(client):
@@ -57,7 +57,7 @@ def test_user_login(client):
     data = response.json()
 
     assert "access_token" in data
-    assert data["token_type"] == "bearer"    
+    assert data["token_type"] == "bearer"
 
 
 def test_get_current_user(client):
@@ -91,7 +91,7 @@ def test_get_current_user(client):
     )
 
     assert response.status_code == 200
-    assert response.json()["email"] == "profile@example.com" 
+    assert response.json()["email"] == "profile@example.com"
 
 
 def test_create_conversation(client):
@@ -188,7 +188,7 @@ def test_get_user_conversations(client):
     titles = [conversation["title"] for conversation in conversations]
 
     assert "First Conversation" in titles
-    assert "Second Conversation" in titles   
+    assert "Second Conversation" in titles
 
 
 def test_get_single_conversation(client):
@@ -235,7 +235,7 @@ def test_get_single_conversation(client):
     data = response.json()
 
     assert data["id"] == conversation_id
-    assert data["title"] == "My Important Conversation"    
+    assert data["title"] == "My Important Conversation"
 
 def test_update_conversation_title(client):
 
@@ -411,7 +411,7 @@ def test_user_cannot_delete_another_users_conversation(client):
     )
 
     assert owner_response.status_code == 200
-    assert owner_response.json()["title"] == "Private Conversation"    
+    assert owner_response.json()["title"] == "Private Conversation"
 
 def test_create_message(client):
     # Register user
@@ -461,7 +461,7 @@ def test_create_message(client):
 
     assert data["content"] == "Hello IntelliChat!"
     assert data["role"] == "user"
-    assert data["conversation_id"] == conversation_id 
+    assert data["conversation_id"] == conversation_id
 
 
 def test_user_cannot_access_another_users_conversation(client):
@@ -551,7 +551,7 @@ def test_ai_chat_endpoint(client, db_session, monkeypatch):
         }
 
     monkeypatch.setattr(
-        "app.api.chat.llm_service.generate_response",
+        "app.api.chat.llm_service.generate_response_langchain",
         mock_generate_response
     )
 
@@ -669,7 +669,7 @@ def test_streaming_chat_endpoint(client, db_session, monkeypatch):
             })
 
     monkeypatch.setattr(
-        "app.api.chat.llm_service.stream_response",
+        "app.api.chat.llm_service.stream_response_langchain",
         mock_stream_response
     )
 
@@ -717,7 +717,7 @@ def test_streaming_chat_endpoint(client, db_session, monkeypatch):
     assert '"chunk": "Hello "' in response.text
     assert '"chunk": "from "' in response.text
     assert '"chunk": "IntelliChat!"' in response.text
-    assert '"done": true' in response.text   
+    assert '"done": true' in response.text
 
         # Verify streaming token usage was saved
     usage = db_session.query(TokenUsage).filter(
@@ -730,7 +730,7 @@ def test_streaming_chat_endpoint(client, db_session, monkeypatch):
     assert usage.total_tokens == 25
 
     assert usage.estimated_cost == Decimal("0")
-    assert usage.metadata_json["cost_status"] == "free_tier_no_charge"   
+    assert usage.metadata_json["cost_status"] == "free_tier_no_charge"
 
 def test_chat_blocks_user_over_monthly_limit(client, monkeypatch):
 
@@ -886,7 +886,7 @@ def test_update_nonexistent_conversation(client):
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Conversation not found"   
+    assert response.json()["detail"] == "Conversation not found"
 
 def test_chat_rejects_message_exceeding_context_limit(
     client,
@@ -1017,7 +1017,7 @@ def test_streaming_chat_rejects_message_exceeding_context_limit(
     )
 
     assert messages_response.status_code == 200
-    assert messages_response.json() == []    
+    assert messages_response.json() == []
 
 def test_chat_handles_gemini_api_failure(client, monkeypatch):
     client.post("/users/register", json={
@@ -1046,7 +1046,7 @@ def test_chat_handles_gemini_api_failure(client, monkeypatch):
         raise RuntimeError("Gemini API unavailable")
 
     monkeypatch.setattr(
-        "app.api.chat.llm_service.generate_response",
+        "app.api.chat.llm_service.generate_response_langchain",
         mock_generate_response
     )
 
@@ -1094,7 +1094,7 @@ def test_streaming_chat_conversation_not_found(client):
     )
 
     assert response.status_code == 404
-    assert response.json()["detail"] == "Conversation not found"    
+    assert response.json()["detail"] == "Conversation not found"
 
 def test_streaming_chat_handles_gemini_failure(client, monkeypatch):
     client.post("/users/register", json={
@@ -1128,7 +1128,7 @@ def test_streaming_chat_handles_gemini_failure(client, monkeypatch):
         yield  # Makes this an async generator.
 
     monkeypatch.setattr(
-        "app.api.chat.llm_service.stream_response",
+        "app.api.chat.llm_service.stream_response_langchain",
         mock_stream_response
     )
 
@@ -1149,7 +1149,7 @@ def test_streaming_chat_handles_gemini_failure(client, monkeypatch):
 
     assert messages_response.status_code == 200
     assert len(messages_response.json()) == 1
-    assert messages_response.json()[0]["content"] == "Hello"    
+    assert messages_response.json()[0]["content"] == "Hello"
 
 
 def test_streaming_chat_without_usage_metadata(
@@ -1183,7 +1183,7 @@ def test_streaming_chat_without_usage_metadata(
         yield "IntelliChat!"
 
     monkeypatch.setattr(
-        "app.api.chat.llm_service.stream_response",
+       "app.api.chat.llm_service.stream_response_langchain",
         mock_stream_response
     )
 
@@ -1239,7 +1239,7 @@ def test_streaming_chat_without_usage_metadata(
         TokenUsage.conversation_id == conversation_id
     ).first()
 
-    assert usage is None    
+    assert usage is None
 
 def test_streaming_chat_with_tavily_search(
     client,
@@ -1314,7 +1314,7 @@ def test_streaming_chat_with_tavily_search(
             })
 
     monkeypatch.setattr(
-        "app.api.chat.llm_service.stream_response",
+        "app.api.chat.llm_service.stream_response_langchain",
         mock_stream_response
     )
 
@@ -1364,7 +1364,7 @@ def test_streaming_chat_with_tavily_search(
 
     assert usage is not None
     assert usage.credits_used == 1
-    assert usage.provider == "tavily"    
+    assert usage.provider == "tavily"
 
 
 def test_streaming_chat_when_tavily_limit_reached(
@@ -1429,7 +1429,7 @@ def test_streaming_chat_when_tavily_limit_reached(
         yield "I can still answer using my existing knowledge."
 
     monkeypatch.setattr(
-        "app.api.chat.llm_service.stream_response",
+        "app.api.chat.llm_service.stream_response_langchain",
         mock_stream_response
     )
 
@@ -1479,4 +1479,31 @@ def test_streaming_chat_when_tavily_limit_reached(
 
     # No Tavily usage should be recorded
     usage = db_session.query(SearchUsage).all()
-    assert len(usage) == 0    
+    assert len(usage) == 0
+def test_security_headers(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert (
+        response.headers["Referrer-Policy"]
+        == "strict-origin-when-cross-origin"
+    )
+    assert (
+        response.headers["Permissions-Policy"]
+        == "camera=(), microphone=(), geolocation=()"
+    )
+
+from fastapi.testclient import TestClient
+from app.main import app
+
+
+def test_untrusted_host_is_rejected():
+    with TestClient(
+        app,
+        base_url="http://malicious.example"
+    ) as test_client:
+        response = test_client.get("/")
+
+    assert response.status_code == 400

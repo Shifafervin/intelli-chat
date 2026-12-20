@@ -1,5 +1,6 @@
 import logging
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from app.core.limiter import limiter
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.schemas.user import UserCreate, UserLogin, UserResponse, TokenResponse
@@ -13,9 +14,10 @@ router = APIRouter(
     prefix="/users",
     tags=["Users"]
 )
-
 @router.post("/register", response_model=UserResponse, status_code=201)
+@limiter.limit("5/minute")
 def register_user(
+    request: Request,
     user_data: UserCreate,
     db: Session = Depends(get_db)
 ):
@@ -40,9 +42,10 @@ def register_user(
     except Exception:
         logger.exception("USER REGISTRATION FAILED")
         raise
-
 @router.post("/login", response_model=TokenResponse)
+@limiter.limit("5/minute")
 def login_user(
+    request: Request,
     user_data: UserLogin,
     db: Session = Depends(get_db)
 ):

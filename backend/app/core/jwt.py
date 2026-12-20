@@ -1,9 +1,12 @@
 from datetime import datetime, timedelta, timezone
 import jwt
-
+from uuid import UUID
 from app.core.config import settings
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+import logging
+
+logger = logging.getLogger(__name__)
 
 bearer_scheme = HTTPBearer()
 
@@ -27,7 +30,6 @@ def create_access_token(user_id: str) -> str:
 
     return token
 
-
 def verify_access_token(token: str):
 
     try:
@@ -39,16 +41,20 @@ def verify_access_token(token: str):
 
         user_id = payload.get("sub")
 
-        if user_id is None:
+        if not isinstance(user_id, str):
             return None
 
-        return user_id
+        try:
+            validated_user_id = UUID(user_id)
+        except ValueError:
+            return None
+
+        return str(validated_user_id)
 
     except jwt.InvalidTokenError as error:
-        print(
-            "JWT VERIFICATION ERROR:",
-            type(error).__name__,
-            str(error)
+        logger.warning(
+            "JWT verification failed: %s",
+            type(error).__name__
         )
         return None
 

@@ -37,6 +37,7 @@ function Chat() {
         }
     };
 
+    // Load conversations without automatically opening one
     useEffect(() => {
         const loadInitialChat = async () => {
             try {
@@ -44,23 +45,11 @@ function Chat() {
                     headers: authHeaders,
                 });
 
-                const conversationList = response.data;
+                setConversations(response.data);
 
-                setConversations(conversationList);
-
-                // Automatically open the latest conversation
-                if (conversationList.length > 0) {
-                    const latestConversation = conversationList[0];
-
-                    setSelectedConversation(latestConversation);
-
-                    const messagesResponse = await api.get(
-                        `/conversations/${latestConversation.id}/messages/`,
-                        { headers: authHeaders }
-                    );
-
-                    setMessages(messagesResponse.data);
-                }
+                // Start with an empty chat screen
+                setSelectedConversation(null);
+                setMessages([]);
 
             } catch (err) {
                 console.error("Failed to load initial chat:", err);
@@ -103,30 +92,19 @@ function Chat() {
         });
     }, [messages, selectedConversation]);
 
-    // Create new conversation
-    const createConversation = async () => {
-        try {
-            const response = await api.post(
-                "/conversations/",
-                { title: "New Conversation" },
-                { headers: authHeaders }
-            );
 
-            setConversations((previous) => [
-                response.data,
-                ...previous,
-            ]);
+    // Start a new chat without creating a database record
+    const createConversation = () => {
+        if (loading) return;
 
-            setSelectedConversation(response.data);
-            setMessages([]);
-            setError("");
-        } catch (err) {
-            console.error(err);
-            setError("Unable to create conversation.");
-        }
+        setSelectedConversation(null);
+        setMessages([]);
+        setInput("");
+        setSources([]);
+        setError("");
+        setActiveMenu(null);
     };
-
-    // Load messages
+        // Load messages
     const selectConversation = async (conversation) => {
         setSelectedConversation(conversation);
         setMessages([]);
@@ -227,7 +205,7 @@ function Chat() {
     const sendMessage = async (e) => {
         e.preventDefault();
 
-        if (!input.trim() || !selectedConversation || loading) {
+        if (!input.trim() || loading) {
             return;
         }
 
@@ -245,8 +223,27 @@ function Chat() {
         setLoading(true);
 
         try {
+            // Create conversation only when the first message is sent
+            let conversation = selectedConversation;
+
+            if (!conversation) {
+                const response = await api.post(
+                    "/conversations/",
+                    { title: "New Conversation" },
+                    { headers: authHeaders }
+                );
+
+                conversation = response.data;
+
+                setConversations((previous) => [
+                    conversation,
+                    ...previous,
+                ]);
+
+                setSelectedConversation(conversation);
+            }
             const response = await fetch(
-                `http://127.0.0.1:8000/conversations/${selectedConversation.id}/chat/stream`,
+                `http://127.0.0.1:8000/conversations/${conversation.id}/chat/stream`,
                 {
                     method: "POST",
                     headers: {
@@ -349,7 +346,7 @@ function Chat() {
                     }
 
                     if (data.title) {
-                        const conversationId = selectedConversation.id;
+                        const conversationId = conversation.id;
 
                         setConversations((previous) =>
                             previous.map((conversation) =>
@@ -408,7 +405,7 @@ function Chat() {
                         CONVERSATIONS
                     </h2>
 
-                    <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+                    <div className="flex-1 space-y-2 overflow-y-auto pr-2 custom-scrollbar">
                         {conversations.map((conversation) => (
                             <div
                                 key={conversation.id}
@@ -495,7 +492,7 @@ function Chat() {
 
                     <header className="border-b border-slate-800 bg-slate-900 px-8 py-5 shadow-sm">
                         <h2 className="text-lg font-semibold text-white">
-                            {selectedConversation?.title || "Start a conversation"}
+                            {selectedConversation?.title || "IntelliChat AI"}
                         </h2>
 
                         <p className="mt-1 text-sm text-slate-400">
@@ -509,16 +506,43 @@ function Chat() {
                         </p>
                     )}
 
-                    <section className="flex-1 overflow-y-auto bg-slate-950 px-6 py-8">
+                    <section className="flex-1 overflow-y-auto bg-slate-950 px-6 py-8 custom-scrollbar">
                         <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
 
-                            {!selectedConversation && (
-                                <div className="flex h-full items-center justify-center text-slate-400">
-                                    Create a new chat to get started.
+                           {!selectedConversation && (
+                                <div className="flex min-h-[55vh] flex-col items-center justify-center text-center">
+
+                                    {/* AI Icon */}
+                                    <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-violet-600/20 text-violet-400">
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            width="38"
+                                            height="38"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="1.8"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                        >
+                                            <path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-2-5.8L4 11l6-2.2L12 3Z" />
+                                            <path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8-1.2L19 14Z" />
+                                        </svg>
+                                    </div>
+
+                                    {/* Welcome Heading */}
+                                    <h1 className="mb-3 text-3xl font-bold tracking-tight text-white">
+                                        What can I help you with?
+                                    </h1>
+
+                                    {/* Description */}
+                                    <p className="max-w-md text-base text-slate-400">
+                                        Ask IntelliChat anything. Let's figure it out together.
+                                    </p>
+
                                 </div>
                             )}
-
-                            {messages.map((message, index) => (
+                                {messages.map((message, index) => (
                                 <ChatMessage
                                     key={index}
                                     message={message}
@@ -529,28 +553,51 @@ function Chat() {
                     </section>
 
                     {/* Message Input */}
-                    <form
-                        onSubmit={sendMessage}
-                        className="sticky bottom-0 flex items-center gap-3 border-t border-slate-800 bg-slate-900 px-6 py-4"
-                    >
-                        <input
-                            type="text"
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
-                            placeholder="Ask IntelliChat anything..."
-                            disabled={!selectedConversation || loading}
-                            className="min-h-12 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
-                        />
-
-                        <button
-                            type="submit"
-                            disabled={!selectedConversation || loading || !input.trim()}
-                            className="rounded-xl bg-violet-600 px-7 py-3 font-semibold text-white shadow-sm transition duration-200 hover:bg-violet-700 hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                    <div className="border-t border-slate-800 bg-slate-950 px-6 py-5">
+                        <form
+                            onSubmit={sendMessage}
+                            className="mx-auto flex w-full max-w-4xl items-center gap-3 rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 shadow-lg transition focus-within:border-violet-500 focus-within:ring-2 focus-within:ring-violet-500/20"
                         >
-                            {loading ? "Thinking..." : "Send"}
-                        </button>
-                    </form>
+                            <input
+                                type="text"
+                                value={input}
+                                onChange={(e) => setInput(e.target.value)}
+                                placeholder="Ask IntelliChat anything..."
+                                disabled={loading}
+                                className="min-h-10 flex-1 bg-transparent px-2 text-base text-white outline-none placeholder:text-slate-500 disabled:opacity-50"
+                            />
 
+                            <button
+                                type="submit"
+                                disabled={loading || !input.trim()}
+                                aria-label="Send message"
+                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-md transition hover:bg-violet-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                {loading ? (
+                                    <span className="text-xs">...</span>
+                                ) : (
+                                    <svg
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        width="21"
+                                        height="21"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                    >
+                                        <path d="M12 19V5" />
+                                        <path d="m5 12 7-7 7 7" />
+                                    </svg>
+                                )}
+                            </button>
+                        </form>
+
+                        <p className="mt-3 text-center text-xs text-slate-500">
+                            IntelliChat can make mistakes. Verify important information.
+                        </p>
+                    </div>
                 </main>
             </div>
         </>
