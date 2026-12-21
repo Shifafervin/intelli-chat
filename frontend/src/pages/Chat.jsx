@@ -10,6 +10,7 @@ function Chat() {
     const [input, setInput] = useState("");
     const [sources, setSources] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [isInitializing, setIsInitializing] = useState(true);
     const [error, setError] = useState("");
     const [activeMenu, setActiveMenu] = useState(null);
     const [editingConversationId, setEditingConversationId] = useState(null);
@@ -37,7 +38,7 @@ function Chat() {
         }
     };
 
-    // Load conversations without automatically opening one
+    // Load conversations and restore the previously selected chat
     useEffect(() => {
         const loadInitialChat = async () => {
             try {
@@ -45,15 +46,40 @@ function Chat() {
                     headers: authHeaders,
                 });
 
-                setConversations(response.data);
+                const loadedConversations = response.data;
 
-                // Start with an empty chat screen
-                setSelectedConversation(null);
-                setMessages([]);
+                setConversations(loadedConversations);
 
+                const savedConversationId = localStorage.getItem(
+                    "selectedConversationId"
+                );
+
+                if (savedConversationId) {
+                    const previousConversation = loadedConversations.find(
+                        (conversation) =>
+                            String(conversation.id) === String(savedConversationId)
+                    );
+
+                    if (previousConversation) {
+                        setSelectedConversation(previousConversation);
+
+                        const messagesResponse = await api.get(
+                            `/conversations/${previousConversation.id}/messages/`,
+                            { headers: authHeaders }
+                        );
+
+                        setMessages(messagesResponse.data);
+                    } else {
+                        localStorage.removeItem("selectedConversationId");
+                        setSelectedConversation(null);
+                        setMessages([]);
+                    }
+                }
             } catch (err) {
-                console.error("Failed to load initial chat:", err);
-                setError("Unable to load conversations.");
+                console.error("Failed to restore conversation:", err);
+                setError("Unable to restore your previous conversation.");
+            } finally {
+                setIsInitializing(false);
             }
         };
 
@@ -96,6 +122,7 @@ function Chat() {
     // Start a new chat without creating a database record
     const createConversation = () => {
         if (loading) return;
+        localStorage.removeItem("selectedConversationId");
 
         setSelectedConversation(null);
         setMessages([]);
@@ -107,6 +134,7 @@ function Chat() {
         // Load messages
     const selectConversation = async (conversation) => {
         setSelectedConversation(conversation);
+        localStorage.setItem("selectedConversationId", conversation.id);
         setMessages([]);
         setError("");
 
@@ -191,6 +219,7 @@ function Chat() {
             if (selectedConversation?.id === conversationId) {
                 setSelectedConversation(null);
                 setMessages([]);
+                localStorage.removeItem("selectedConversationId");
             }
 
             setActiveMenu(null);
@@ -241,6 +270,7 @@ function Chat() {
                 ]);
 
                 setSelectedConversation(conversation);
+                localStorage.setItem("selectedConversationId", conversation.id);
             }
             const response = await fetch(
                 `http://127.0.0.1:8000/conversations/${conversation.id}/chat/stream`,
@@ -509,7 +539,7 @@ function Chat() {
                     <section className="flex-1 overflow-y-auto bg-slate-950 px-6 py-8 custom-scrollbar">
                         <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
 
-                           {!selectedConversation && (
+                           {!isInitializing && !selectedConversation && (
                                 <div className="flex min-h-[55vh] flex-col items-center justify-center text-center">
 
                                     {/* AI Icon */}
