@@ -22,18 +22,27 @@ langchain_model = ChatGoogleGenerativeAI(
 
 class LLMService:
     def _build_system_prompt(self, system_prompt: str) -> str:
+
         current_time = datetime.now(
             ZoneInfo("Asia/Kolkata")
         ).strftime("%Y-%m-%d %H:%M:%S")
 
         return (
             f"{system_prompt}\n\n"
-            "CURRENT DATE AND TIME:\n"
+
+            "REAL-TIME DATE AND TIME:\n"
             f"{current_time} (Asia/Kolkata)\n\n"
-            "Use this timestamp as the authoritative current date "
-            "and time. If the user asks for the current time, provide "
-            "it in the requested format. Never claim that you do not "
-            "have access to a live clock."
+
+            "IMPORTANT TIME INSTRUCTIONS:\n"
+            "- Use the provided timestamp as the actual current time.\n"
+            "- Never invent or guess the current time.\n"
+            "- The timestamp uses 24-hour HH:MM:SS format.\n"
+            "- HH represents hours.\n"
+            "- MM represents minutes.\n"
+            "- SS represents seconds.\n"
+            "- Do not confuse minutes with seconds.\n"
+            "- If asked for the current time, provide the exact time.\n"
+            "- If asked for 12-hour format, convert it correctly.\n"
         )
 
     def _build_langchain_messages(
@@ -95,7 +104,11 @@ class LLMService:
 
 
         # Include the current timestamp in the system prompt
-        effective_system_prompt = self._build_system_prompt(system_prompt)
+        effective_system_prompt = (
+            self._build_system_prompt(system_prompt)
+            + "\nReturn every answer as structured JSON "
+            "with two fields: answer and topic."
+        )
 
         system_result = await client.aio.models.count_tokens(
             model=settings.GEMINI_MODEL,

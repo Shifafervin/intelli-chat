@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import api from "../services/api";
 
 function CodeBlock({ children, className }) {
     const [copied, setCopied] = useState(false);
@@ -56,6 +57,28 @@ function CodeBlock({ children, className }) {
 
 function ChatMessage({ message }) {
     const isUser = message.role === "user";
+    const [preview, setPreview] = useState(null);
+    const [loadingPreview, setLoadingPreview] = useState(false);
+    const [previewError, setPreviewError] = useState("");
+
+    const openDocumentPreview = async (documentId) => {
+        try {
+            setLoadingPreview(true);
+            setPreviewError("");
+            setPreview(null);
+
+            const response = await api.get(
+                `/documents/${documentId}/preview`
+            );
+
+            setPreview(response.data);
+        } catch (error) {
+            console.error("Failed to load document preview:", error);
+            setPreviewError("Unable to load document preview.");
+        } finally {
+            setLoadingPreview(false);
+        }
+    };
 
     return (
         <div className={`flex w-full ${isUser ? "justify-end" : "justify-start"}`}>
@@ -172,7 +195,7 @@ function ChatMessage({ message }) {
                                         </div>
                 )}
 
-                {/* Web Search Sources */}
+                {/* Sources */}
                 {!isUser && message.sources?.length > 0 && (
                     <div className="mt-4 border-t border-slate-700 pt-3">
                         <h4 className="mb-2 text-sm font-semibold text-violet-300">
@@ -181,18 +204,73 @@ function ChatMessage({ message }) {
 
                         <ul className="space-y-2">
                             {message.sources.map((source, index) => (
-                                <li key={`${source.url}-${index}`}>
-                                    <a
-                                        href={source.url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="break-all text-sm text-blue-400 underline hover:text-blue-300"
-                                    >
-                                        {index + 1}. {source.title}
-                                    </a>
+                                <li key={`${source.document_id || source.url}-${index}`}>
+                                    {source.filename ? (
+                                        <button
+                                            onClick={() =>
+                                                openDocumentPreview(source.document_id)
+                                            }
+                                            className="flex items-center gap-2 text-sm text-blue-400 hover:text-violet-300 hover:underline"
+                                        >
+                                            <span>📄</span>
+                                            <span>
+                                                {source.source_number ?? index + 1}. {source.filename}
+                                            </span>
+                                        </button>
+                                    ) : (
+                                        <a
+                                            href={source.url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="break-all text-sm text-blue-400 underline hover:text-blue-300"
+                                        >
+                                            {index + 1}. {source.title || source.url}
+                                        </a>
+                                    )}
                                 </li>
                             ))}
                         </ul>
+                    </div>
+                )}
+                {/* Document Preview */}
+                {(loadingPreview || previewError || preview) && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+                        <div className="max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
+
+                            <div className="flex items-center justify-between border-b border-slate-700 p-4">
+                                <h3 className="font-semibold text-white">
+                                    {preview?.filename || "Document Preview"}
+                                </h3>
+
+                                <button
+                                    onClick={() => {
+                                        setPreview(null);
+                                        setPreviewError("");
+                                    }}
+                                    className="text-xl text-slate-400 hover:text-white"
+                                >
+                                    &times;
+                                </button>
+                            </div>
+
+                            <div className="max-h-[70vh] overflow-y-auto p-5">
+                                {loadingPreview && (
+                                    <p className="text-slate-400">
+                                        Loading document...
+                                    </p>
+                                )}
+
+                                {previewError && (
+                                    <p className="text-red-400">{previewError}</p>
+                                )}
+
+                                {preview && (
+                                    <pre className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-300">
+                                        {preview.content}
+                                    </pre>
+                                )}
+                            </div>
+                        </div>
                     </div>
                 )}
             </div>

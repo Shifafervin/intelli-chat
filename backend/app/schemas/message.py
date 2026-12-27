@@ -25,7 +25,7 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     token_count: int | None
-
+    metadata_json: dict = Field(default_factory=dict)
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

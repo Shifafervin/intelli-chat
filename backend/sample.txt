@@ -1,0 +1,5 @@
+
+        IntelliChat is an AI chatbot application.
+        It uses Retrieval Augmented Generation.
+        PostgreSQL stores documents and vector embeddings.
+        Gemini generates responses using retrieved context.

@@ -3,10 +3,10 @@ import { render, screen, waitFor, act, fireEvent } from "@testing-library/react"
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { configureStore } from "@reduxjs/toolkit";
-
 import Chat from "./Chat";
 import authReducer from "../features/auth/authSlice";
 import api from "../services/api";
+
 
 // Mock API requests
 vi.mock("../services/api", () => ({

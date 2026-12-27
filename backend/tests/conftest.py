@@ -1,14 +1,12 @@
 import pytest
-
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
-
 from fastapi.testclient import TestClient
-
 from app.core.config import settings
 from app.database.connection import Base, get_db
 from app.main import app
+
 
 from app import models as app_models
 
@@ -25,6 +23,12 @@ def test_engine():
         raise RuntimeError("Incorrect test database!")
 
     engine = create_engine(test_url)
+
+    # Enable pgvector in the test database
+    with engine.begin() as connection:
+        connection.execute(
+            text("CREATE EXTENSION IF NOT EXISTS vector")
+        )
 
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
@@ -69,11 +73,14 @@ def client(db_session, request):
     # Give each test a separate IP address for rate-limit isolation.
     test_client_ip = f"test-{request.node.nodeid}"
 
-    with TestClient(
+    test_client = TestClient(
         app,
         base_url="http://localhost",
         client=(test_client_ip, 50000)
-    ) as test_client:
-        yield test_client
+    )
 
-    app.dependency_overrides.clear()
+    try:
+        yield test_client
+    finally:
+        test_client.close()
+        app.dependency_overrides.clear()

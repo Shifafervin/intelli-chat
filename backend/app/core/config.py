@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = False
     DATABASE_URL: str = ""
+    REDIS_URL: str = "redis://localhost:6379/0"
     # OPENAI_API_KEY: str = ""
     # OPENAI_MODEL: str = "gpt-6.2-sol"
 

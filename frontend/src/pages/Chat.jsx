@@ -15,6 +15,13 @@ function Chat() {
     const [activeMenu, setActiveMenu] = useState(null);
     const [editingConversationId, setEditingConversationId] = useState(null);
     const [editingTitle, setEditingTitle] = useState("");
+    const [documents, setDocuments] = useState([]);
+    const [uploading, setUploading] = useState(false);
+    const [documentError, setDocumentError] = useState("");
+    const fileInputRef = useRef(null);
+    const [selectedDocument, setSelectedDocument] = useState(null);
+    const [previewLoading, setPreviewLoading] = useState(false);
+    const [previewError, setPreviewError] = useState("");
     const sidebarRef = useRef(null);
     const messagesEndRef = useRef(null);
 
@@ -37,7 +44,176 @@ function Chat() {
             setError("Unable to load conversations.");
         }
     };
+    // Load uploaded documents
+    const loadDocuments = async () => {
+        try {
+            const response = await api.get("/documents/", {
+                headers: authHeaders,
+            });
 
+            setDocuments(response.data);
+            setDocumentError("");
+        } catch (err) {
+            console.error("Failed to load documents:", err);
+            setDocumentError("Unable to load documents.");
+        }
+    };
+    // Automatically refresh document processing statuses
+    useEffect(() => {
+        const hasActiveDocuments = documents.some(
+            (document) =>
+                document.status === "pending" ||
+                document.status === "processing"
+        );
+
+        if (!hasActiveDocuments) return;
+
+        const interval = setInterval(async () => {
+            try {
+                const response = await api.get("/documents/", {
+                    headers: authHeaders,
+                });
+
+                setDocuments(response.data);
+            } catch (err) {
+                console.error("Failed to refresh document statuses:", err);
+            }
+        }, 2000);
+
+        return () => clearInterval(interval);
+    }, [documents]);
+    // Open document preview
+    const openDocumentPreview = async (documentId) => {
+        setPreviewLoading(true);
+        setPreviewError("");
+        setSelectedDocument(null);
+
+        try {
+            const response = await api.get(
+                `/documents/${documentId}/preview`,
+                { headers: authHeaders }
+            );
+
+            setSelectedDocument(response.data);
+        } catch (err) {
+            console.error("Document preview failed:", err);
+
+            setPreviewError(
+                err.response?.data?.detail ||
+                "Unable to load document preview."
+            );
+        } finally {
+            setPreviewLoading(false);
+        }
+    };
+    // Download original document
+    const downloadDocument = async (documentId, filename) => {
+        try {
+            const response = await api.get(
+                `/documents/${documentId}/download`,
+                {
+                    headers: authHeaders,
+                    responseType: "blob",
+                }
+            );
+
+            const blob = new Blob([response.data]);
+            const url = window.URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+
+            document.body.appendChild(link);
+            link.click();
+
+            link.remove();
+            window.URL.revokeObjectURL(url);
+
+        } catch (err) {
+            console.error("Document download failed:", err);
+            setPreviewError("Unable to download document.");
+        }
+    };
+    // Delete uploaded document
+    const deleteDocument = async (documentId) => {
+        const confirmed = window.confirm(
+            "Are you sure you want to delete this document? This action cannot be undone."
+        );
+
+        if (!confirmed) return;
+
+        try {
+            await api.delete(`/documents/${documentId}`, {
+                headers: authHeaders,
+            });
+
+            setDocuments((previous) =>
+                previous.filter((document) => document.id !== documentId)
+            );
+
+            if (selectedDocument?.id === documentId) {
+                setSelectedDocument(null);
+            }
+
+            setPreviewError("");
+            setDocumentError("");
+
+        } catch (err) {
+            console.error("Document deletion failed:", err);
+
+            setDocumentError(
+                err.response?.data?.detail || "Unable to delete document."
+            );
+        }
+    };
+    // Upload a document
+    const uploadDocument = async (event) => {
+        const file = event.target.files[0];
+
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        setUploading(true);
+        setDocumentError("");
+
+        try {
+            const response = await fetch(
+                "http://127.0.0.1:8000/documents/upload",
+                {
+                    method: "POST",
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: formData,
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                const detail = result.detail;
+
+                throw new Error(
+                    typeof detail === "string"
+                        ? detail
+                        : JSON.stringify(detail || "Document upload failed.")
+                );
+            }
+
+            await loadDocuments();
+
+        } catch (err) {
+            console.error("Document upload failed:", err);
+            setDocumentError(err.message || "Document upload failed.");
+
+        } finally {
+            setUploading(false);
+            event.target.value = "";
+        }
+    };
     // Load conversations and restore the previously selected chat
     useEffect(() => {
         const loadInitialChat = async () => {
@@ -68,7 +244,13 @@ function Chat() {
                             { headers: authHeaders }
                         );
 
-                        setMessages(messagesResponse.data);
+                        setMessages(
+                            messagesResponse.data.map((message) => ({
+                                ...message,
+                                sources: message.metadata_json?.sources || [],
+                            }))
+                        );
+
                     } else {
                         localStorage.removeItem("selectedConversationId");
                         setSelectedConversation(null);
@@ -84,6 +266,7 @@ function Chat() {
         };
 
         loadInitialChat();
+        loadDocuments();
     }, []);
 
     useEffect(() => {
@@ -143,8 +326,12 @@ function Chat() {
                 `/conversations/${conversation.id}/messages/`,
                 { headers: authHeaders }
             );
-
-            setMessages(response.data);
+            setMessages(
+                response.data.map((message) => ({
+                    ...message,
+                    sources: message.metadata_json?.sources || [],
+                }))
+            );
 
         } catch (err) {
             console.error("Failed to load conversation:", err);
@@ -430,6 +617,73 @@ function Chat() {
                     >
                         + New Chat
                     </button>
+                    {/* Documents Section */}
+                    <div className="mb-6">
+                        <h2 className="mb-3 text-sm font-semibold text-slate-400">
+                            DOCUMENTS
+                        </h2>
+
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept=".pdf,.docx,.txt,.md,.json"
+                            className="hidden"
+                            onChange={uploadDocument}
+                        />
+
+                        <button
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={uploading}
+                            className="w-full rounded-xl border border-violet-500/40 bg-violet-600/10 px-3 py-2 text-sm font-medium text-violet-300 transition hover:bg-violet-600/20 disabled:opacity-50"
+                        >
+                            {uploading ? "Uploading..." : "+ Upload Document"}
+                        </button>
+
+                        {documentError && (
+                            <p className="mt-2 text-xs text-red-400">
+                                {documentError}
+                            </p>
+                        )}
+                        <div className="mt-3 max-h-48 space-y-2 overflow-y-auto custom-scrollbar">
+                            {documents.length === 0 ? (
+                                <p className="text-xs text-slate-500">
+                                    No documents uploaded yet.
+                                </p>
+                            ) : (
+                                documents.map((document) => (
+                                    <div
+                                        key={document.id}
+                                        className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 px-3 py-2"
+                                    >
+                                        <div className="min-w-0">
+                                            <button
+                                                onClick={() => openDocumentPreview(document.id)}
+                                                className="truncate text-left text-sm text-violet-300 transition hover:text-violet-200 hover:underline"
+                                                title="Click to preview document"
+                                            >
+                                                {document.filename}
+                                            </button>
+                                            <p className="text-xs text-slate-500">
+                                                {document.file_type.toUpperCase()}
+                                            </p>
+                                        </div>
+
+                                        <span
+                                            className={`shrink-0 text-xs font-medium ${
+                                                document.status === "completed"
+                                                    ? "text-green-400"
+                                                    : document.status === "failed"
+                                                        ? "text-red-400"
+                                                        : "text-yellow-400"
+                                            }`}
+                                        >
+                                            {document.status}
+                                        </span>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </div>
 
                     <h2 className="mb-3 text-sm font-semibold text-slate-400">
                         CONVERSATIONS
@@ -516,6 +770,102 @@ function Chat() {
                         ))}
                     </div>
                 </aside>
+                {/* Document Preview Modal */}
+                {(previewLoading || selectedDocument || previewError) && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+
+                        <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl">
+
+                            {/* Header */}
+                            <div className="flex items-center justify-between border-b border-slate-700 p-5">
+                                <div className="min-w-0">
+                                    <h2 className="truncate text-lg font-semibold text-white">
+                                        {selectedDocument?.filename || "Document Preview"}
+                                    </h2>
+
+                                    {selectedDocument && (
+                                        <p className="mt-1 text-sm text-slate-400">
+                                            {selectedDocument.file_type.toUpperCase()} ·
+                                            {" "}
+                                            {(selectedDocument.file_size / 1024).toFixed(2)} KB
+                                        </p>
+                                    )}
+                                </div>
+
+                                <button
+                                    onClick={() => {
+                                        setSelectedDocument(null);
+                                        setPreviewError("");
+                                    }}
+                                    className="ml-4 rounded-lg px-3 py-2 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                                    aria-label="Close preview"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+
+                            {/* Content */}
+                            <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+
+                                {previewLoading && (
+                                    <p className="text-center text-slate-400">
+                                        Loading document preview...
+                                    </p>
+                                )}
+
+                                {previewError && (
+                                    <p className="text-center text-red-400">
+                                        {previewError}
+                                    </p>
+                                )}
+
+                                {selectedDocument && (
+                                    <>
+                                        <div className="mb-4 flex items-center gap-2 text-sm">
+                                            <span className="text-slate-400">
+                                                Processing status:
+                                            </span>
+
+                                            <span className="font-medium text-green-400">
+                                                {selectedDocument.status}
+                                            </span>
+                                        </div>
+
+                                        <pre className="whitespace-pre-wrap break-words rounded-xl bg-slate-950 p-5 font-mono text-sm leading-7 text-slate-300">
+                                            {selectedDocument.content || "No extracted text available."}
+                                        </pre>
+                                    </>
+                                )}
+                            </div>
+
+                            {/* Footer */}
+                            {selectedDocument && (
+                                <div className="flex justify-between border-t border-slate-700 p-4">
+
+                                    <button
+                                        onClick={() => deleteDocument(selectedDocument.id)}
+                                        className="rounded-xl bg-red-600/15 px-5 py-2.5 text-sm font-semibold text-red-400 transition hover:bg-red-600/25"
+                                    >
+                                        Delete Document
+                                    </button>
+
+                                    <button
+                                        onClick={() =>
+                                            downloadDocument(
+                                                selectedDocument.id,
+                                                selectedDocument.filename
+                                            )
+                                        }
+                                        className="rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-700"
+                                    >
+                                        ↓ Download Original
+                                    </button>
+
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
 
                 {/* Main Chat */}
                 <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-slate-950">

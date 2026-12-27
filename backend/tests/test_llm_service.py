@@ -371,8 +371,7 @@ def test_build_langchain_messages():
     assert len(result) == 3
 
     assert result[0].type == "system"
-    assert "CURRENT DATE AND TIME" in result[0].content
-
+    assert "REAL-TIME DATE AND TIME" in result[0].content
     assert result[1].type == "human"
     assert result[1].content == "What is Python?"
 

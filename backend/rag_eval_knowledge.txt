@@ -1,0 +1,27 @@
+﻿IntelliChat Document Management
+
+IntelliChat supports PDF, DOCX, and TXT document uploads. The document processing service extracts text from uploaded files. PDF extraction uses PyMuPDF, while DOCX extraction uses python-docx.
+
+Document Chunking
+
+After extracting text, IntelliChat divides documents into smaller chunks. The current chunk size is 500 characters, with an overlap of 100 characters. Overlapping chunks help preserve context between adjacent sections.
+
+Embedding Generation
+
+IntelliChat uses the sentence-transformers all-MiniLM-L6-v2 model to generate dense text embeddings. Each embedding contains 384 dimensions. These embeddings represent the semantic meaning of text.
+
+Database Storage
+
+PostgreSQL stores document metadata and extracted text chunks. The pgvector extension stores and searches vector embeddings. Each document is associated with its owner through a user ID.
+
+Retrieval System
+
+Semantic search compares query embeddings with stored embeddings using cosine distance. Keyword search uses PostgreSQL full-text search with a GIN index. Hybrid search combines semantic and keyword results using Reciprocal Rank Fusion.
+
+Answer Generation
+
+The RAG service retrieves relevant document chunks and passes them to Gemini. Gemini generates an answer using the retrieved context. The response includes source information identifying the documents used.
+
+Security
+
+Document retrieval filters results by the authenticated user's ID. This prevents users from accessing documents uploaded by other users.

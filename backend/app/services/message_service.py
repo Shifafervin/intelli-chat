@@ -1,7 +1,5 @@
 from uuid import UUID
-
 from sqlalchemy.orm import Session
-
 from app.models import Message
 from app.repositories.message_repository import message_repository
 
@@ -13,12 +11,14 @@ class MessageService:
         db: Session,
         conversation_id: UUID,
         role: str,
-        content: str
+        content: str,
+        metadata_json: dict | None = None
     ):
         message = Message(
             conversation_id=conversation_id,
             role=role,
-            content=content
+            content=content,
+            metadata_json=metadata_json or {}
         )
 
         try:

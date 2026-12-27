@@ -13,11 +13,27 @@ from app.core.limiter import limiter
 from app.core.security_middleware import SecurityHeadersMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 import logging
+from contextlib import asynccontextmanager
+from app.core.redis import connect_redis, close_redis
+from app.api.documents import router as documents_router
+from app.api.search import router as search_router
+from app.api.rag import router as rag_router
+
+
 logger = logging.getLogger(__name__)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await connect_redis()
+
+    try:
+        yield
+    finally:
+        await close_redis()
 app = FastAPI(
     title=settings.APP_NAME,
-    version=settings.APP_VERSION
+    version=settings.APP_VERSION,
+    lifespan=lifespan
 )
 app.add_middleware(
     TrustedHostMiddleware,
@@ -46,6 +62,9 @@ app.include_router(users_router)
 app.include_router(conversations_router)
 app.include_router(messages_router)
 app.include_router(chat_router)
+app.include_router(documents_router)
+app.include_router(search_router)
+app.include_router(rag_router)
 
 
 @app.get("/")
@@ -76,4 +95,26 @@ def database_health():
             "database": "PostgreSQL",
             "status": "disconnected",
             "error": "Database connection failed."
+        }
+
+@app.get("/health/redis")
+async def redis_health():
+
+    from app.core.redis import redis_client
+
+    try:
+        await redis_client.ping()
+
+        return {
+            "redis": "Redis",
+            "status": "connected"
+        }
+
+    except Exception:
+        logger.exception("REDIS HEALTH CHECK FAILED")
+
+        return {
+            "redis": "Redis",
+            "status": "disconnected",
+            "error": "Redis connection failed."
         }

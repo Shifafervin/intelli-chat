@@ -1498,12 +1498,14 @@ def test_security_headers(client):
 from fastapi.testclient import TestClient
 from app.main import app
 
-
 def test_untrusted_host_is_rejected():
-    with TestClient(
+    test_client = TestClient(
         app,
         base_url="http://malicious.example"
-    ) as test_client:
-        response = test_client.get("/")
+    )
 
-    assert response.status_code == 400
+    try:
+        response = test_client.get("/")
+        assert response.status_code == 400
+    finally:
+        test_client.close()
