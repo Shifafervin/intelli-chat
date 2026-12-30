@@ -89,6 +89,25 @@ class CostService:
         )
 
         return monthly_spend >= spending_limit
+    
+    def would_exceed_monthly_limit(
+        self,
+        db: Session,
+        user_id: UUID,
+        estimated_request_cost: Decimal
+    ) -> bool:
 
+        monthly_spend = self.get_monthly_spend(
+            db=db,
+            user_id=user_id
+        )
+
+        spending_limit = Decimal(
+            str(settings.MAX_MONTHLY_SPEND_USD)
+        )
+
+        projected_spend = monthly_spend + estimated_request_cost
+
+        return projected_spend > spending_limit
 
 cost_service = CostService()

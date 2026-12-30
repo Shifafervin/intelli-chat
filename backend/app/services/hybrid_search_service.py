@@ -70,6 +70,56 @@ def hybrid_search(
         key=lambda item: item["rrf_score"],
         reverse=True
     )
+    print("\n--- TOP RRF CANDIDATES ---")
 
-    # Return only the requested number of results
-    return ranked_results[:top_k]
+    for rank, result in enumerate(ranked_results[:10], start=1):
+        print({
+            "rank": rank,
+            "chunk_id": str(result["chunk_id"]),
+            "similarity": result["similarity"],
+            "keyword_score": result["keyword_score"],
+            "rrf_score": round(result["rrf_score"], 6)
+        })
+
+    print("--------------------------\n")
+    print("\n--- HYBRID SEARCH DEBUG ---")
+
+    for result in ranked_results[:top_k]:
+        print({
+            "filename": result["filename"],
+            "similarity": result["similarity"],
+            "keyword_score": result["keyword_score"],
+            "rrf_score": round(result["rrf_score"], 6),
+        })
+
+    print("---------------------------\n")
+
+    # Filter using semantic similarity or keyword relevance
+    relevant_results = [
+        result for result in ranked_results
+        if (
+            result["similarity"] is not None
+            and result["similarity"] >= 0.20
+        )
+        or (
+            result["keyword_score"] is not None
+            and result["keyword_score"] > 0
+        )
+    ]
+
+    print("\n--- RAG RELEVANCE CHECK ---")
+
+    print("Total retrieved:", len(ranked_results))
+    print("Relevant after filtering:", len(relevant_results))
+
+    for result in ranked_results[:top_k]:
+        print({
+            "filename": result["filename"],
+            "similarity": result["similarity"],
+            "keyword_score": result["keyword_score"],
+            "accepted": result in relevant_results
+        })
+
+    print("---------------------------\n")
+
+    return relevant_results[:top_k]

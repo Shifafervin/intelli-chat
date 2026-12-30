@@ -1,4 +1,5 @@
 from sentence_transformers import SentenceTransformer
+
 _model = None
 
 def get_embedding_model():
@@ -19,10 +20,17 @@ def generate_embedding(text: str) -> list[float]:
 
     return embedding.tolist()
 
+def generate_embeddings(
+    texts: list[str],
+    batch_size: int = 32
+) -> list[list[float]]:
 
-def generate_embeddings(texts: list[str]) -> list[list[float]]:
     model = get_embedding_model()
 
-    embeddings = model.encode(texts)
+    embeddings = model.encode(
+        texts,
+        batch_size=batch_size,
+        show_progress_bar=False
+    )
 
     return embeddings.tolist()

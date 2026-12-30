@@ -123,3 +123,46 @@ def test_monthly_limit_not_exceeded(monkeypatch):
         db=Mock(),
         user_id=uuid4()
     ) is False
+    
+def test_request_would_exceed_monthly_limit(monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "MAX_MONTHLY_SPEND_USD",
+        5.0
+    )
+
+    monkeypatch.setattr(
+        cost_service,
+        "get_monthly_spend",
+        lambda db, user_id: Decimal("4.80")
+    )
+
+    result = cost_service.would_exceed_monthly_limit(
+        db=Mock(),
+        user_id=uuid4(),
+        estimated_request_cost=Decimal("0.50")
+    )
+
+    assert result is True
+
+
+def test_request_within_monthly_limit(monkeypatch):
+    monkeypatch.setattr(
+        settings,
+        "MAX_MONTHLY_SPEND_USD",
+        5.0
+    )
+
+    monkeypatch.setattr(
+        cost_service,
+        "get_monthly_spend",
+        lambda db, user_id: Decimal("3.00")
+    )
+
+    result = cost_service.would_exceed_monthly_limit(
+        db=Mock(),
+        user_id=uuid4(),
+        estimated_request_cost=Decimal("0.50")
+    )
+
+    assert result is False

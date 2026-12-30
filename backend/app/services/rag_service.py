@@ -99,6 +99,7 @@ class RAGService:
         if not retrieved_chunks:
             return {
                 "context": "",
+                "contexts": [],
                 "sources": []
             }
 
@@ -144,6 +145,7 @@ class RAGService:
         if not selected_chunks:
             return {
                 "context": "",
+                "contexts": [],
                 "sources": []
             }
 
@@ -159,8 +161,12 @@ class RAGService:
 
         return {
             "context": document_context,
+            "contexts": [
+                chunk["content"] for chunk in selected_chunks
+            ],
             "sources": sources
         }
+    
     async def generate_rag_response(
         self,
         db: Session,

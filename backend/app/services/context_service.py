@@ -15,28 +15,44 @@ class ContextService:
         additional_message: dict | None = None
     ):
 
-        # 1. Retrieve all conversation messages
+        # 1. Get the available input token budget
+        input_token_budget = settings.MAX_CONTEXT_TOKENS
+
+        if input_token_budget <= 0:
+            raise RuntimeError(
+                "Invalid context configuration. "
+                "Input token budget must be greater than zero."
+            )
+
+        if input_token_budget <= 0:
+            raise RuntimeError(
+                "Invalid context configuration. "
+                "Input token budget must be greater than zero."
+            )
+
+        # 2. Retrieve conversation history
         messages = message_repository.get_all_by_conversation(
             db=db,
             conversation_id=conversation_id
         )
 
-        # 2. Prepare the new message if provided
         selected_messages = []
 
+        # 3. Validate the new message
         if additional_message is not None:
 
             token_count = await llm_service.count_tokens(
                 messages=[additional_message]
             )
 
-            if token_count > settings.MAX_CONTEXT_TOKENS:
+            if token_count > input_token_budget:
                 raise ValueError(
-                    "The new message exceeds the available context token budget."
+                    "The new message exceeds the available input token budget."
                 )
 
             selected_messages.append(additional_message)
 
+        # 4. Select recent messages within the token budget
         for message in reversed(messages):
 
             current_message = {
@@ -44,22 +60,21 @@ class ContextService:
                 "content": message.content
             }
 
-            # Add the older message to the selected context
-            candidate_messages = [
-                current_message
-            ] + list(reversed(selected_messages))
+            candidate_messages = (
+                [current_message]
+                + list(reversed(selected_messages))
+            )
 
-            # 3. Count tokens in the candidate context
             token_count = await llm_service.count_tokens(
                 messages=candidate_messages
             )
 
-            # 4. Stop if the token budget is exceeded
-            if token_count > settings.MAX_CONTEXT_TOKENS:
+            if token_count > input_token_budget:
 
                 if not selected_messages:
                     raise ValueError(
-                        "The latest message exceeds the available context token budget."
+                        "The latest message exceeds the available "
+                        "input token budget."
                     )
 
                 break

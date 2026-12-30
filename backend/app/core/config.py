@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     GEMINI_TOP_K: int = Field(default=40, ge=1)
     GEMINI_SEED: int | None = None
     MAX_CONTEXT_TOKENS: int = 8000
+    MAX_OUTPUT_TOKENS: int = 2048
+    CONTEXT_SAFETY_MARGIN: int = 500
     # Gemini API cost configuration
     GEMINI_BILLING_TIER: str = "free"
 

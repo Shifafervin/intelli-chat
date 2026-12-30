@@ -9,12 +9,10 @@ from sqlalchemy import (
     Index,
     Computed
 )
-
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from pgvector.sqlalchemy import Vector
 from app.database.connection import Base
-
 
 class DocumentChunk(Base):
 

@@ -1,8 +1,6 @@
 import uuid
-
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session
-
 from app.database.connection import get_db
 from app.schemas.conversation import (
     ConversationCreate,
@@ -12,13 +10,10 @@ from app.schemas.conversation import (
 from app.services.conversation_service import conversation_service
 from app.core.jwt import get_current_user_id
 
-
 router = APIRouter(
     prefix="/conversations",
     tags=["Conversations"]
 )
-
-
 @router.post(
     "/",
     response_model=ConversationResponse,

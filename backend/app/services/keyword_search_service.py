@@ -1,10 +1,30 @@
 from uuid import UUID
-
 from sqlalchemy import func
 from sqlalchemy.orm import Session
-
 from app.models.document import Document
 from app.models.document_chunk import DocumentChunk
+
+
+# Common technical abbreviations
+QUERY_EXPANSIONS = {
+    "reciprocal rank fusion": "RRF",
+}
+
+
+def expand_query(query_text: str) -> str:
+
+    expanded_query = query_text
+    normalized_query = query_text.lower()
+
+    for phrase, abbreviation in QUERY_EXPANSIONS.items():
+
+        if phrase in normalized_query:
+            if abbreviation.lower() not in normalized_query:
+                expanded_query = (
+                    f"({query_text}) OR {abbreviation}"
+                )
+
+    return expanded_query
 
 
 def keyword_search(
@@ -19,9 +39,12 @@ def keyword_search(
     if top_k <= 0:
         raise ValueError("top_k must be positive.")
 
+    # Expand query with known abbreviations
+    expanded_query = expand_query(query_text)
+
     search_query = func.websearch_to_tsquery(
         "english",
-        query_text
+        expanded_query
     )
 
     rank = func.ts_rank(

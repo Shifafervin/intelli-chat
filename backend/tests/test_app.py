@@ -1151,7 +1151,24 @@ def test_streaming_chat_handles_gemini_failure(client, monkeypatch):
     assert len(messages_response.json()) == 1
     assert messages_response.json()[0]["content"] == "Hello"
 
+    async def mock_retrieve_document_context(
+        db,
+        query,
+        user_id,
+        conversation_id=None,
+        top_k=5
+    ):
+        return {
+            "context": "",
+            "sources": []
+        }
 
+
+    monkeypatch.setattr(
+        "app.api.chat.rag_service.retrieve_document_context",
+        mock_retrieve_document_context
+    )
+    
 def test_streaming_chat_without_usage_metadata(
     client,
     db_session,
@@ -1431,6 +1448,23 @@ def test_streaming_chat_when_tavily_limit_reached(
     monkeypatch.setattr(
         "app.api.chat.llm_service.stream_response_langchain",
         mock_stream_response
+    )
+        # Mock RAG document retrieval
+    async def mock_retrieve_document_context(
+        db,
+        query,
+        user_id,
+        conversation_id=None,
+        top_k=5
+    ):
+        return {
+            "context": "",
+            "sources": []
+        }
+
+    monkeypatch.setattr(
+        "app.api.chat.rag_service.retrieve_document_context",
+        mock_retrieve_document_context
     )
 
     # Register user

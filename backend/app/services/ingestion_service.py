@@ -26,6 +26,12 @@ def ingest_document(db: Session, document: Document):
         # Step 3: Generate embeddings
         embeddings = generate_embeddings(chunks)
 
+        # Validate embedding count
+        if len(chunks) != len(embeddings):
+            raise ValueError(
+                "Number of embeddings does not match number of chunks."
+            )
+
         # Step 4: Delete old chunks for this document
         db.query(DocumentChunk).filter(
             DocumentChunk.document_id == document.id

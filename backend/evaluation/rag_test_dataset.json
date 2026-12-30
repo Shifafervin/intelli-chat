@@ -1,0 +1,33 @@
+[
+    {
+        "question": "What is machine learning?",
+        "reference_answer": "Machine learning is a subfield of AI in which systems learn patterns from examples or data.",
+        "reference_contexts": [
+            "Machine learning systems learn patterns from examples or data rather than relying only on explicitly written rules."
+        ],
+        "relevant_chunk_ids": [
+            "1bb55d47-8245-4c07-a505-eade376ff9a3"
+        ]
+    },
+    {
+        "question": "What is retrieval augmented generation?",
+        "reference_answer": "RAG combines information retrieval with language generation by retrieving relevant external passages and supplying them as context to an LLM.",
+        "reference_contexts": [
+            "RAG retrieves relevant external passages and supplies them as context to the language model."
+        ],
+        "relevant_chunk_ids": [
+            "f7aa67d3-d61f-4fd7-b2f3-a230d55d8763"
+        ]
+    },
+    {
+        "question": "How does Reciprocal Rank Fusion work?",
+        "reference_answer": "RRF combines ranked result lists by adding reciprocal rank contributions for each item.",
+        "reference_contexts": [
+            "RRF combines ranked result lists without requiring raw scores to be directly comparable. Contributions from multiple ranked lists are added for each item."
+        ],
+        "relevant_chunk_ids": [
+            "2f666870-91ff-432b-a986-93d91548315e",
+            "16927f14-89c6-40ac-9fca-4b682f18d3cd"
+        ]
+    }
+]

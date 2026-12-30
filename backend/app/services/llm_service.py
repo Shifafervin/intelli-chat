@@ -11,13 +11,13 @@ from langchain_core.messages import (
     AIMessage
 )
 
-
 client = genai.Client(
     api_key=settings.GEMINI_API_KEY
 )
 langchain_model = ChatGoogleGenerativeAI(
     model=settings.GEMINI_MODEL,
     google_api_key=settings.GEMINI_API_KEY,
+    max_output_tokens=settings.MAX_OUTPUT_TOKENS,
 )
 
 class LLMService:
@@ -155,13 +155,16 @@ class LLMService:
                     "with two fields: answer and topic."
                 ),
                 "response_mime_type": "application/json",
-                "response_schema": StructuredAIResponse,
+                "response_schema": StructuredAIResponse.model_json_schema(
+                    mode="validation"
+                ) | {"additionalProperties": None},
 
                 # Sampling parameters
                 "temperature": settings.GEMINI_TEMPERATURE,
                 "top_p": settings.GEMINI_TOP_P,
                 "top_k": settings.GEMINI_TOP_K,
                 "seed": settings.GEMINI_SEED,
+                "max_output_tokens": settings.MAX_OUTPUT_TOKENS,
             }
         )
 
@@ -285,6 +288,7 @@ class LLMService:
                 "top_p": settings.GEMINI_TOP_P,
                 "top_k": settings.GEMINI_TOP_K,
                 "seed": settings.GEMINI_SEED,
+                "max_output_tokens": settings.MAX_OUTPUT_TOKENS,
             }
         )
 
